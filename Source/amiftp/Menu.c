@@ -402,8 +402,12 @@ static int menu_SelectAll(struct MenuItem *menuitem)
     struct Node *node;
     ULONG n=0,flags;
 
-    /* Fix disconnect/connect of listview */
     if (FileList) {
+	/*
+	 * listbrowser.gadget nodes must not be modified while attached.
+	 * Detach before changing LBNA_Selected on any node.
+	 */
+	DetachToolList();
 	for (node=GetHead(FileList);node;node=GetSucc(node)) {
 	    GetListBrowserNodeAttrs(node, LBNA_Flags, &flags, TAG_DONE);
 	    if (!(flags&LBFLG_HIDDEN)) {
@@ -413,10 +417,9 @@ static int menu_SelectAll(struct MenuItem *menuitem)
 		n=1;
 	    }
 	}
-	if (n) {
-	    RefreshGList(MG_List[MG_ListView], MainWindow, NULL, 1);
+	AttachToolList(FALSE);
+	if (n)
 	    UpdateMainButtons(MB_FILESELECTED);
-	}
     }
     UpdateWindowTitle();
     return 1;
@@ -427,16 +430,19 @@ static int menu_UnselectAll(struct MenuItem *menuitem)
     struct Node *node;
     ULONG n=0;
 
-    /* Fix: Add disconnect/connect of listview */
     if (FileList) {
+	/*
+	 * listbrowser.gadget nodes must not be modified while attached.
+	 * Detach before changing LBNA_Selected on any node.
+	 */
+	DetachToolList();
 	for (node=GetHead(FileList);node;node=GetSucc(node)) {
 	    SetListBrowserNodeAttrs(node,
 				    LBNA_Selected, FALSE,
 				    TAG_DONE);
 	    n=1;
 	}
-	if (n)
-	  RefreshGList(MG_List[MG_ListView], MainWindow, NULL, 1);
+	AttachToolList(TRUE);
 	UpdateMainButtons(MB_NONESELECTED);
     }
     UpdateWindowTitle();
@@ -969,6 +975,7 @@ static int menu_PatternSelect(struct MenuItem *menuitem)
 	if (DEBUG)
 	    DebugLog("requester: Menu Pattern rtGetStringA returned OK\n");
 	ParsePatternNoCase(patterbuf, pattern, 104);
+	DetachToolList();
 	for (node=GetHead(FileList); node; node=GetSucc(node)) {
 	    GetListBrowserNodeAttrs(node, LBNA_Flags, &flags, TAG_DONE);
 	    if (!(flags&LBFLG_HIDDEN)) {
@@ -981,9 +988,8 @@ static int menu_PatternSelect(struct MenuItem *menuitem)
 		}
 	    }
 	}
-
+	AttachToolList(FALSE);
 	if (n) {
-	    RefreshGList(MG_List[MG_ListView], MainWindow, NULL, 1);
 	    UpdateMainButtons(MB_FILESELECTED);
 	}
     }

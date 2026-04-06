@@ -40,12 +40,12 @@ struct ColumnInfo columninfo[]={
     {0, NULL, 0},
     {0, NULL, 0},
     {0, NULL, 0},
-    {-1, (STRPTR)~0, -1}
+    {-1, NULL, 0}
 };
 
 struct ColumnInfo dummycolumninfo[]={
     {0, NULL, 0},
-    {-1, (STRPTR)~0, -1}
+    {-1, NULL, 0}
 };
 
 extern char *wintitle;
@@ -1171,7 +1171,11 @@ void CreateInfoList(struct List *list)
     int i;
     char *infostrings[4]={NULL, "Copyright (C) 1995-1998 Magnus Lilja", "Rebuilt by amigazen project 2026","All Rights Reserved."};
 
-    infostrings[0]=linfotext;
+    /*
+     * ListBrowser nodes store private data; keep text pointers valid and avoid NULL.
+     * (NULL text has undefined behaviour across ListBrowser implementations.)
+     */
+    infostrings[0]=linfotext ? linfotext : (char *)"";
 
     NewList(list);
 
