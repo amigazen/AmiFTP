@@ -32,6 +32,7 @@ void InitSpeedBarList(void)
 
     NewList(&SpeedBarList);
     for (i=0; i < 8; i++) {
+	speedImages[i] = NULL;
 	speedImages[i]=(struct Image *)NewObject(NULL, "penmap.image",
 						 PENMAP_RenderData, barfoo[i].data,
 						 PENMAP_Palette, image0palette,
@@ -43,8 +44,6 @@ void InitSpeedBarList(void)
 	else
 	  if (node = (struct Node *)AllocSpeedButtonNode(i,
 						       SBNA_Image, speedImages[i],
-						       SBNA_Top, 2,
-						       SBNA_Left, 0,
 						       SBNA_Enabled, TRUE,
 						       SBNA_Spacing, barfoo[i].spacing,
 						       SBNA_Highlight, SBH_RECESS,
@@ -56,11 +55,20 @@ void InitSpeedBarList(void)
 void FreeSpeedBarList(void)
 {
     struct Node *node;
+    WORD i;
 
     while (node=RemHead(&SpeedBarList))
       FreeSpeedButtonNode(node);
 
     NewList(&SpeedBarList);
+
+    /* Dispose penmap.image objects we created in InitSpeedBarList(). */
+    for (i = 0; i < 8; i++) {
+	if (speedImages[i]) {
+	    DisposeObject((Object *)speedImages[i]);
+	    speedImages[i] = NULL;
+	}
+    }
 }
 
 int HandleSpeedBar(int button)
@@ -105,42 +113,60 @@ void UpdateSpeedBar(int state)
     extern int prev_state;
 
     if (prev_state!=MB_DISCONNECTED && state==MB_DISCONNECTED) {
-	int i;
+	struct Node *node;
 
 #if 0
+	{
+	    int i;
 	for (i=SB_Disconnect; i < 7; i++)
 	  SetGadgetAttrs(MG_List[MG_SpeedBar], MainWindow, NULL,
 			 SPEEDBAR_OffButton, i,
 			 TAG_DONE);
-#endif
-	{
-	    struct Node *node;
-	    node=GetHead(&SpeedBarList);
-	    node=GetSucc(GetSucc(GetSucc(node)));
-	    for (; node; node=GetSucc(node)) {
-		SetSpeedButtonNodeAttrs(node, SBNA_Disabled, TRUE, TAG_DONE);
-	    }
 	}
+#endif
+
+	/* speedbar_gc: must detach list (SPEEDBAR_Buttons, ~0) before editing nodes */
+	SetGadgetAttrs(MG_List[MG_SpeedBar], MainWindow, NULL,
+		       SPEEDBAR_Buttons, ~0,
+		       TAG_DONE);
+	node = GetHead(&SpeedBarList);
+	node = GetSucc(GetSucc(GetSucc(node)));
+	for (; node; node = GetSucc(node)) {
+	    SetSpeedButtonNodeAttrs(node, SBNA_Disabled, TRUE, TAG_DONE);
+	}
+	SetGadgetAttrs(MG_List[MG_SpeedBar], MainWindow, NULL,
+		       SPEEDBAR_Buttons, &SpeedBarList,
+		       TAG_DONE);
+
 	if (MainWindow)
 	  RefreshGList(MG_List[MG_SpeedBar], MainWindow, NULL, 1);
     }
     else if (prev_state==MB_DISCONNECTED && state!=MB_DISCONNECTED) {
-	int i;
+	struct Node *node;
 
 #if 0
+	{
+	    int i;
 	for (i=SB_Disconnect; i < 7; i++)
 	  SetGadgetAttrs(MG_List[MG_SpeedBar], MainWindow, NULL,
 			 SPEEDBAR_OnButton, i,
 			 TAG_DONE);
-#endif
-	{
-	    struct Node *node;
-	    node=GetHead(&SpeedBarList);
-	    node=GetSucc(GetSucc(GetSucc(node)));
-	    for (; node; node=GetSucc(node)) {
-		SetSpeedButtonNodeAttrs(node, SBNA_Disabled, FALSE, TAG_DONE);
-	    }
 	}
+#endif
+
+	/* speedbar_gc: must detach list (SPEEDBAR_Buttons, ~0) before editing nodes */
+	SetGadgetAttrs(MG_List[MG_SpeedBar], MainWindow, NULL,
+		       SPEEDBAR_Buttons, ~0,
+		       TAG_DONE);
+	node = GetHead(&SpeedBarList);
+	node = GetSucc(GetSucc(GetSucc(node)));
+	for (; node; node = GetSucc(node)) {
+	    SetSpeedButtonNodeAttrs(node, SBNA_Disabled, FALSE, TAG_DONE);
+	}
+	SetGadgetAttrs(MG_List[MG_SpeedBar], MainWindow, NULL,
+		       SPEEDBAR_Buttons, &SpeedBarList,
+		       TAG_DONE);
+
 	if (MainWindow)
 	  RefreshGList(MG_List[MG_SpeedBar], MainWindow, NULL, 1);
     }
