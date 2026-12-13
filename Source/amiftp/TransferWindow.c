@@ -360,7 +360,7 @@ int UploadFile(struct List *transferlist, const char *remote, const int binary)
 {
     ULONG wait,signal,mainsignal,done=FALSE;
     char buf[20];
-    int res;
+    int res = TRSF_OK;
     struct Node *node;
 
     settype(binary);
@@ -751,7 +751,7 @@ int GetDir(char *remote_parent, char *local_parent, char *name, char *localname)
     struct QueueEntry *first,*entry;
     struct Node *node;
     BPTR newdir;
-    int len,rval;
+    int len, rval = TRSF_OK;
 
     NewList(&Queue);
 

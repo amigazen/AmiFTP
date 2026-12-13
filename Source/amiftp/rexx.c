@@ -418,6 +418,8 @@ static void __saveds __asm rexx_PutFile(REGA0 struct ARexxCmd *ac,
 	return;
     }
 
+    NewList(&UploadList);
+
     if (entry=new_direntry(args->file, NULL, NULL, NULL, S_IFREG, 0)) {
 	if (node=AllocListBrowserNode(1,
 				      LBNA_UserData, entry,
@@ -545,7 +547,7 @@ static void __saveds __asm rexx_SetAttr(REGA0 struct ARexxCmd *ac,
     return;
 }
 
-static int SetStemVar(struct RexxMsg *rexxmsg, char *value, char *stemname,...)
+static int SetStemVar(struct RexxMsg *rexxmsg, const char *value, const char *stemname,...)
 {
     UBYTE Name[256];
     va_list VarArgs;
@@ -554,7 +556,7 @@ static int SetStemVar(struct RexxMsg *rexxmsg, char *value, char *stemname,...)
     vsprintf(Name, stemname, VarArgs);
     va_end(VarArgs);
 
-    return SetRexxVar(rexxmsg, Name, value, strlen(value));
+    return SetRexxVar(rexxmsg, Name, (char *)value, strlen(value));
 }
 
 
@@ -623,11 +625,11 @@ static void __saveds __asm rexx_GetAttr(REGA0 struct ARexxCmd *ac,
 	err|=SetStemVar(rexxmsg, buff, "%s.HOTLIST.COUNT", args->stem);
     }
     if (args->filelist) {
-	int i;
+	int i=0;
 	struct dirlist *curr;
 	struct Node *node;
 	if (FileList)
-	  for (i=0,node=ListHead(FileList);
+	  for (node=ListHead(FileList);
 	       ListEnd(node);
 	       node=ListNext(node),i++) {
 	      curr = node->ln_Name;

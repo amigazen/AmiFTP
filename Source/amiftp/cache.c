@@ -22,16 +22,75 @@ void InitCache(void)
     numcachedirs=0;
 }
 
+void ReleaseAllFileLists(void)
+{
+    if (MainWin_Object)
+	DetachToolList();
+    ClearCache(TRUE);
+}
+
+void SyncFileListCache(void)
+{
+    struct CacheNode *cnode;
+
+    if (!connected || !FileList || !CurrentState.CurrentRemoteDir[0])
+	return;
+    /* sort_filelist() may have already freed the old List header the cache
+     * held; only replace the pointer, do not free through the dangling one. */
+    cnode=(struct CacheNode *)FindName(&CacheList, CurrentState.CurrentRemoteDir);
+    if (cnode) {
+	cnode->dirlist=FileList;
+	UpdateCList();
+	return;
+    }
+    AddCacheEntry(FileList, CurrentState.CurrentRemoteDir);
+}
+
+void OrphanCacheFileList(struct List *dirlist)
+{
+    struct CacheNode *node;
+
+    if (!dirlist)
+	return;
+    for (node=(struct CacheNode *)GetHead(&CacheList);
+	 node && node->cn_Node.ln_Succ;
+	 node=(struct CacheNode *)GetSucc((struct Node *)node)) {
+	if (node->dirlist==dirlist)
+	  node->dirlist=NULL;
+    }
+}
+
 void ClearCache(BOOL all)
 {
     struct CacheNode *node;
-    while(node=(struct CacheNode *)RemHead(&CacheList))
-      if (node->dirlist!=FileList || all) {
-	  FreeCacheEntry((struct CacheNode *)node);
-	  numcachedirs--;
-      }
-    if (all && FileList)
-      FileList=NULL;
+    struct CacheNode *next;
+
+    if (all) {
+	while (node=(struct CacheNode *)RemHead(&CacheList)) {
+	    FreeCacheEntry(node);
+	    numcachedirs--;
+	}
+	/* Current listing may not be in cache (e.g. after sort_filelist). */
+	if (FileList) {
+	    struct List *fl;
+
+	    fl=FileList;
+	    FileList=NULL;
+	    free_dirlist(fl);
+	    free(fl);
+	}
+    }
+    else {
+	for (node=(struct CacheNode *)GetHead(&CacheList);
+	     node && node->cn_Node.ln_Succ; node=next) {
+	    next=(struct CacheNode *)GetSucc((struct Node *)node);
+	    if (node->dirlist==FileList)
+	      continue;
+	    Remove((struct Node *)node);
+	    FreeCacheEntry(node);
+	    numcachedirs--;
+	}
+    }
     UpdateCList();
 }
 
@@ -50,8 +109,14 @@ void FreeCacheEntry(struct CacheNode *cnode)
 {
     if (cnode) {
 	free(cnode->cn_Node.ln_Name);
-	free_dirlist(cnode->dirlist);
-	free(cnode->dirlist);
+	if (cnode->dirlist) {
+	    if (cnode->dirlist == FileList) {
+		DetachToolList();
+		FileList = NULL;
+	    }
+	    free_dirlist(cnode->dirlist);
+	    free(cnode->dirlist);
+	}
 	free(cnode);
     }
 }
@@ -62,8 +127,14 @@ void AddCacheEntry(struct List *dirlist, char *name)
     if (cnode=(struct CacheNode *)FindName(&CacheList, name)) {
 	Remove(cnode);
 	free(cnode->cn_Node.ln_Name);
-	free_dirlist(cnode->dirlist);
-	free(cnode->dirlist);
+	if (cnode->dirlist) {
+	    if (cnode->dirlist == FileList) {
+		DetachToolList();
+		FileList = NULL;
+	    }
+	    free_dirlist(cnode->dirlist);
+	    free(cnode->dirlist);
+	}
 	cnode->cn_Node.ln_Name=strdup(name);
 	cnode->dirlist=dirlist;
 	AddHead(&CacheList,cnode);
@@ -72,8 +143,14 @@ void AddCacheEntry(struct List *dirlist, char *name)
 	if (numcachedirs>=MainPrefs.mp_CacheSize) {
 	    cnode=(struct CacheNode *)RemTail(&CacheList);
 	    free(cnode->cn_Node.ln_Name);
-	    free_dirlist(cnode->dirlist);
-	    free(cnode->dirlist);
+	    if (cnode->dirlist) {
+		if (cnode->dirlist == FileList) {
+		    DetachToolList();
+		    FileList = NULL;
+		}
+		free_dirlist(cnode->dirlist);
+		free(cnode->dirlist);
+	    }
 	    memset(cnode,0,sizeof(struct CacheNode));
 	    numcachedirs--;
 	}
@@ -92,34 +169,10 @@ void AddCacheEntry(struct List *dirlist, char *name)
 struct List *LookupCache(char *name)
 {
     struct CacheNode *cnode;
-    struct Node *node;
 
     if (cnode=(struct CacheNode *)FindName(&CacheList, name)) {
 	Remove(cnode);
 	AddHead(&CacheList, cnode);
-	for (node=ListHead(cnode->dirlist);ListEnd(node);node=ListNext(node)) {
-	    struct dirlist *n=(struct dirlist *)node->ln_Name;
-	    if (MainPrefs.mp_Showdotfiles) {
-		SetListBrowserNodeAttrs(node,
-					LBNA_Selected, FALSE,
-					LBNA_Flags, LBFLG_CUSTOMPENS,
-					TAG_DONE);
-	    }
-	    else {
-		if (n->name[0]=='.') {
-		    SetListBrowserNodeAttrs(node,
-					    LBNA_Selected, FALSE,
-					    LBNA_Flags, LBFLG_CUSTOMPENS|LBFLG_HIDDEN,
-					    TAG_DONE);
-		}
-		else {
-		    SetListBrowserNodeAttrs(node,
-					    LBNA_Selected, FALSE,
-					    LBNA_Flags, LBFLG_CUSTOMPENS,
-					    TAG_DONE);
-		}
-	    }
-	}
 	UpdateCList();
 	return cnode->dirlist;
     }
@@ -132,15 +185,18 @@ static void UpdateCList()
     struct Node *node;
     struct Node *cnode;
 
-    SetAttrs(MG_List[MG_CacheList], CHOOSER_Labels, ~0, TAG_DONE);
+    /* Detach chooser labels before freeing nodes; skip GUI after window dispose. */
+    if (MainWin_Object)
+	SetAttrs(MG_List[MG_CacheList], CHOOSER_Labels, ~0, TAG_DONE);
     while (node=RemHead(&clist))
       FreeChooserNode(node);
     /* Stop before lh_Tail: ln_Succ is NULL on the list tail sentinel only. */
-    for (cnode=GetHead(&CacheList); cnode->ln_Succ; cnode=GetSucc(cnode)) {
+    for (cnode=GetHead(&CacheList); cnode && cnode->ln_Succ; cnode=GetSucc(cnode)) {
 	if (node=AllocChooserNode(CNA_Text, cnode->ln_Name, TAG_DONE))
 	  AddTail(&clist, node);
     }
 
-    SetAttrs(MG_List[MG_CacheList], CHOOSER_Labels, &clist,
-	     CHOOSER_AutoFit, TRUE, TAG_DONE);
+    if (MainWin_Object)
+	SetAttrs(MG_List[MG_CacheList], CHOOSER_Labels, &clist,
+		 CHOOSER_AutoFit, TRUE, TAG_DONE);
 }

@@ -99,7 +99,9 @@ LONG amitcp_connect(LONG s, const struct mysockaddr_in *sin)
 LONG amitcp_waitselect(LONG nfds,  fd_set *readfds, fd_set *writefds, fd_set *exeptfds,
 		       struct timeval *timeout, ULONG *maskp)
 {
-    return WaitSelect(nfds, readfds,writefds,exeptfds,timeout,maskp);
+    if (nfds < 0)
+      nfds = 0;
+    return WaitSelect(nfds, readfds, writefds, exeptfds, timeout, maskp);
 }
 
 LONG amitcp_getpeername(LONG s, struct sockaddr *name, LONG *namelen)

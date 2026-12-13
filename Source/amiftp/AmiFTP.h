@@ -114,7 +114,8 @@ extern struct Library *SocketBase;
 #define ListNext(n)     GetSucc(n)
 #endif
 #ifndef ListEnd
-#define ListEnd(n)      ((n) != NULL)
+/* True while n is a real list node (not the tail sentinel). */
+#define ListEnd(n)      ((n) && (n)->ln_Succ)
 #endif
 
 /* S_ISDIR/S_ISREG/S_ISLNK; S_IF* may come from include:sys/commifmt.h. */
@@ -396,6 +397,7 @@ extern struct Hook IDCMPHook;
 extern struct timerequest *TimeRequest;
 extern struct List *FileList;
 extern struct List TempList;
+extern struct List DropUploadList;
 extern struct Window *MainWindow;
 extern BOOL MenuNeedsUpdate;
 extern int TransferMode;
@@ -524,6 +526,9 @@ char *NameToReadme(char *foo, int readmelen);
 void UpdateMainButtons(const int state);
 ULONG HandleMainWindowIDCMP(const BOOL);
 void CloseMainWindow(void);
+void CloseConnectWindow(void);
+void CloseTransferWindow(void);
+void CloseSiteListWindow(void);
 void AttachToolList(const BOOL NoneSelected);
 void DetachToolList(void);
 void UpdateRemoteDir(const char *dir);
@@ -556,6 +561,7 @@ void SetTransferSize(const long size);
 /* pref_gui.c */
 
 int OpenPrefsWindow(void);
+void CloseMainPrefsWindow(void);
 ULONG HandleMainPrefsIDCMP(void);
 
 /* site_gui.c */
@@ -570,6 +576,9 @@ int HandleRexxMsg(void);
 /* cache.c */
 
 void InitCache(void);
+void ReleaseAllFileLists(void);
+void SyncFileListCache(void);
+void OrphanCacheFileList(struct List *dirlist);
 void ClearCache(BOOL all);
 void RemoveCacheEntry(char *dirname);
 void FreeCacheEntry(struct CacheNode *cnode);
@@ -594,10 +603,12 @@ struct List *sort_ADT(struct List *list, int type);
 
 int BuildMenu(void);
 void UpdateMenus(void);
+void FreeMainMenu(void);
 
 /* SpeedBar.c */
 
 void InitSpeedBarList(void);
+void DetachSpeedBarList(void);
 void FreeSpeedBarList(void);
 int HandleSpeedBar(int button);
 void UpdateSpeedBar(int state);

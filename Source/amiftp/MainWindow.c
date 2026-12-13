@@ -33,19 +33,21 @@ struct Gadget *MG_List[NumGadgets_main];
 extern struct MsgPort *AppPort; /* Move to .h */
 
 static UBYTE sitenamebuffer[100], remotedirbuffer[100], localdirbuffer[100];
+static const char col_title_blank[] = "";
+
 struct ColumnInfo columninfo[]={
-    {0, NULL, 0},
-    {0, NULL, 0},
-    {0, NULL, 0},
-    {0, NULL, 0},
-    {0, NULL, 0},
-    {0, NULL, 0},
-    {-1, NULL, 0}
+    {0, (STRPTR)col_title_blank, 0},
+    {0, (STRPTR)col_title_blank, 0},
+    {0, (STRPTR)col_title_blank, 0},
+    {0, (STRPTR)col_title_blank, 0},
+    {0, (STRPTR)col_title_blank, 0},
+    {0, (STRPTR)col_title_blank, 0},
+    {-1, (STRPTR)col_title_blank, 0}
 };
 
 struct ColumnInfo dummycolumninfo[]={
-    {0, NULL, 0},
-    {-1, NULL, 0}
+    {0, (STRPTR)col_title_blank, 0},
+    {-1, (STRPTR)col_title_blank, 0}
 };
 
 extern char *wintitle;
@@ -75,12 +77,13 @@ ULONG HandleMainWindowIDCMP(const BOOL AllowIconify)
 		  struct Node *node;
 		  ULONG attr;
 		  if (FileList) {
-		      for (node=GetHead(FileList);node;node=GetSucc(node)) {
+		      attr = 0;
+		      for (node=ListHead(FileList);ListEnd(node);node=ListNext(node)) {
 			  GetListBrowserNodeAttrs(node,
 						  LBNA_Selected, &attr, TAG_DONE);
 			  if (attr) break;
 		      }
-		      if (node) {
+		      if (attr) {
 			  UpdateMainButtons(MB_FILESELECTED);
 		      }
 		      else {
@@ -313,11 +316,11 @@ ULONG HandleMainWindowIDCMP(const BOOL AllowIconify)
     }
 
     if (Upload) {
-	struct Node *node;
 	LockWindow(MainWin_Object);
 	UploadFile(&DropUploadList, NULL, TransferMode);
 	Upload=FALSE;
-	free_dirlist(&DropUploadList);
+	if (!EmptyList(&DropUploadList))
+	  free_dirlist(&DropUploadList);
 	UnlockWindow(MainWin_Object);
     }
 
@@ -326,6 +329,7 @@ ULONG HandleMainWindowIDCMP(const BOOL AllowIconify)
 
 
 struct List dummy_list;
+static struct List empty_filelist;
 static struct Hook MainIDCMPHook;
 
 static ULONG __asm __saveds MainIDCMPHookFunc(register __a0 struct Hook *hook,
@@ -425,20 +429,63 @@ static ULONG __asm __saveds AppMessageHookFunc(register __a0 struct Hook *hook,
 struct RastPort *ARPort,rastport;
 extern struct List SpeedBarList;
 
+/* Set after InitSpeedBarList/CreateInfoList so CleanUp of early failures
+ * does not RemHead/FreeListBrowserList on BSS-zeroed lists. */
+static BOOL openftp_screen_resources;
+/* TRUE while LockPubScreen() has no matching UnlockPubScreen() yet. */
+static BOOL pubscreen_locked;
+
+/* Fonts, draw info, speedbar, and info list allocated in OpenFTPWindow(). */
+static void ReleaseOpenFTPScreenResources(void)
+{
+    if (!openftp_screen_resources)
+	return;
+    openftp_screen_resources=FALSE;
+
+    if (DrawInfo) {
+	FreeScreenDrawInfo(Screen, DrawInfo);
+	DrawInfo = NULL;
+    }
+    if (VisualInfo) {
+	FreeVisualInfo(VisualInfo);
+	VisualInfo = NULL;
+    }
+    FreeSpeedBarList();
+    FreeInfoList(&dummy_list);
+    if (ScreenFont) {
+	CloseFont(ScreenFont);
+	ScreenFont = NULL;
+    }
+    if (ListViewFont) {
+	CloseFont(ListViewFont);
+	ListViewFont = NULL;
+    }
+    if (AmiFTPFont) {
+	CloseFont(AmiFTPFont);
+	AmiFTPFont = NULL;
+    }
+    /* Iconified open path never unlocked; avoid double-unlock on normal open. */
+    if (pubscreen_locked && Screen) {
+	UnlockPubScreen(NULL, Screen);
+	pubscreen_locked=FALSE;
+    }
+    Screen=NULL;
+}
+
 struct Window *OpenFTPWindow(const BOOL StartIconified)
 {
-    struct Object *g1,*g2, *g3, *but1, *but2, *buttonlayout;
+    struct Object *g1,*g2, *g3, *but1, *but2;
     WORD innerw, innerh;
 
     Screen=LockPubScreen(MainPrefs.mp_OpenOnDefaultScreen?NULL:MainPrefs.mp_PubScreen);
     if (!Screen) {
-	char pubname[256];
 	Screen=LockPubScreen(NULL);
 /*	GetDefaultPubScreen(pubname);
 	if (MainPrefs.mp_PubScreen)
 	  free(MainPrefs.mp_PubScreen);
 	MainPrefs.mp_PubScreen=strdup(pubname);*/
     }
+    pubscreen_locked=Screen ? TRUE : FALSE;
     ScreenFont=OpenFont(Screen->Font);
 
     AmiFTPAttr.ta_Name=Screen->Font->ta_Name;
@@ -485,6 +532,8 @@ struct Window *OpenFTPWindow(const BOOL StartIconified)
     InitSpeedBarList();
 
     CreateInfoList(&dummy_list);
+    NewList(&empty_filelist);
+    openftp_screen_resources=TRUE;
 
     lsel=-1;
     MainWindowLayout=LayoutObject,
@@ -549,7 +598,7 @@ struct Window *OpenFTPWindow(const BOOL StartIconified)
 	                 LISTBROWSER_Labels, (ULONG)FileList?FileList:&dummy_list,
 	                 LISTBROWSER_MultiSelect, TRUE,
 	                 LISTBROWSER_ShowSelected, TRUE,
-                         LISTBROWSER_ColumnInfo, (ULONG)FileList?&columninfo:&dummycolumninfo,
+                         LISTBROWSER_ColumnInfo, (ULONG)(FileList ? columninfo : dummycolumninfo),
                          LISTBROWSER_Separators, FALSE,
                          LISTBROWSER_AutoFit, TRUE,
                          LISTBROWSER_HorizontalProp, TRUE,
@@ -671,6 +720,8 @@ struct Window *OpenFTPWindow(const BOOL StartIconified)
 	SetAttrs(MainWindowLayout,
 		 LAYOUT_RemoveChild, MG_List[MG_SpeedBar],
 		 TAG_DONE);
+	/* LAYOUT_RemoveChild disposed the gadget; never SetAttrs it again. */
+	MG_List[MG_SpeedBar]=NULL;
 	FreeSpeedBarList();
     }
 
@@ -713,6 +764,8 @@ struct Window *OpenFTPWindow(const BOOL StartIconified)
     if (!MainWin_Object) {
 //	Printf("Failed to create WinObject\n");
 	DisposeObject(MainWindowLayout);
+	MainWindowLayout = NULL;
+	ReleaseOpenFTPScreenResources();
 	return 0;
     }
 
@@ -728,29 +781,24 @@ struct Window *OpenFTPWindow(const BOOL StartIconified)
     if (StartIconified) {
 	MainWindow=NULL;
 	RA_Iconify(MainWin_Object);
+	/* Keep pubscreen_locked: ReleaseOpenFTPScreenResources unlocks. */
 	return (struct Window *)1;
     }
 
     if (MainWindow=RA_OpenWindow(MainWin_Object)) {
 	UpdateWindowTitle();
 	UnlockPubScreen(NULL, Screen);
+	pubscreen_locked=FALSE;
 	return MainWindow;
     }
 
     UnlockPubScreen(NULL, Screen);
+    pubscreen_locked=FALSE;
 
     DisposeObject(MainWin_Object);
-    MainWin_Object=NULL;
-    MainWindowLayout=NULL;
-    CloseFont(ScreenFont);
-    ScreenFont=NULL;
-    if (ListViewFont)
-      CloseFont(ListViewFont);
-    if (AmiFTPFont)
-      CloseFont(AmiFTPFont);
-    FreeInfoList(&dummy_list);
-    ListViewFont=NULL;
-    AmiFTPFont=NULL;
+    MainWin_Object = NULL;
+    MainWindowLayout = NULL;
+    ReleaseOpenFTPScreenResources();
 
     return NULL;
 }
@@ -758,45 +806,30 @@ struct Window *OpenFTPWindow(const BOOL StartIconified)
 void CloseMainWindow()
 {
     if (MainWin_Object) {
-/*	LONG w,h,l,t;
-
-	GetAttrs(MainWin_Object,
-		 WA_InnerWidth, &w, WA_InnerHeight, &h,
-		 TAG_DONE);*/
-	CurrentState.Width=MainWindow->Width-MainWindow->BorderLeft-MainWindow->BorderRight;
-	CurrentState.Height=MainWindow->Height-MainWindow->BorderTop-MainWindow->BorderBottom;
-	CurrentState.TopEdge=MainWindow->TopEdge;
-	CurrentState.LeftEdge=MainWindow->LeftEdge;
-	/* So that exit saves correct position when only hotlist (ConfigChanged) changed */
-	if (ConfigChanged && MainWindow->WScreen) {
-	    MainPrefs.mp_Height=(WORD)(MainWindow->Height-MainWindow->BorderTop-MainWindow->BorderBottom);
-	    MainPrefs.mp_Width=(WORD)(MainWindow->Width-MainWindow->BorderLeft-MainWindow->BorderRight);
-	    MainPrefs.mp_TopEdge=(WORD)(MainWindow->TopEdge+MainWindow->WScreen->ViewPort.DyOffset);
-	    MainPrefs.mp_LeftEdge=(WORD)(MainWindow->LeftEdge+MainWindow->WScreen->ViewPort.DxOffset);
+	/* Drop gadget-owned lists before DisposeObject frees them. */
+	DetachToolList();
+	SetAttrs(MG_List[MG_CacheList], CHOOSER_Labels, ~0, TAG_DONE);
+	DetachSpeedBarList();
+	FreeMainMenu();
+	if (MainWindow) {
+	    CurrentState.Width=MainWindow->Width-MainWindow->BorderLeft-MainWindow->BorderRight;
+	    CurrentState.Height=MainWindow->Height-MainWindow->BorderTop-MainWindow->BorderBottom;
+	    CurrentState.TopEdge=MainWindow->TopEdge;
+	    CurrentState.LeftEdge=MainWindow->LeftEdge;
+	    /* So that exit saves correct position when only hotlist (ConfigChanged) changed */
+	    if (ConfigChanged && MainWindow->WScreen) {
+		MainPrefs.mp_Height=(WORD)(MainWindow->Height-MainWindow->BorderTop-MainWindow->BorderBottom);
+		MainPrefs.mp_Width=(WORD)(MainWindow->Width-MainWindow->BorderLeft-MainWindow->BorderRight);
+		MainPrefs.mp_TopEdge=(WORD)(MainWindow->TopEdge+MainWindow->WScreen->ViewPort.DyOffset);
+		MainPrefs.mp_LeftEdge=(WORD)(MainWindow->LeftEdge+MainWindow->WScreen->ViewPort.DxOffset);
+	    }
 	}
 	DisposeObject(MainWin_Object);
 	MainWin_Object=NULL;
 	MainWindowLayout=NULL;
 	MainWindow=NULL;
     }
-    if (ScreenFont) {
-	CloseFont(ScreenFont);
-	ScreenFont=NULL;
-    }
-    if (ListViewFont) {
-	CloseFont(ListViewFont);
-	ListViewFont=NULL;
-    }
-    if (AmiFTPFont) {
-	CloseFont(AmiFTPFont);
-	AmiFTPFont=NULL;
-    }
-    if (VisualInfo) {
-	FreeVisualInfo(VisualInfo);
-	VisualInfo=NULL;
-    }
-    FreeSpeedBarList();
-    FreeInfoList(&dummy_list);
+    ReleaseOpenFTPScreenResources();
 }
 
 
@@ -906,9 +939,12 @@ void UpdateMainButtons(const int state)
 
 void AttachToolList(const BOOL NoneSelected)
 {
+    struct List *labels;
+
+    labels = FileList ? FileList : &empty_filelist;
     if (MainWindow) {
 	if (SetGadgetAttrs(MG_List[MG_ListView], MainWindow, NULL,
-			   LISTBROWSER_Labels, FileList,
+			   LISTBROWSER_Labels, labels,
 			   LISTBROWSER_ColumnInfo, &columninfo,
 			   NoneSelected?LISTBROWSER_AutoFit:TAG_IGNORE, TRUE,
 			   NoneSelected?LISTBROWSER_Selected:TAG_IGNORE, -1,
@@ -918,7 +954,7 @@ void AttachToolList(const BOOL NoneSelected)
     }
     else
       SetAttrs(MG_List[MG_ListView],
-	       LISTBROWSER_Labels, FileList,
+	       LISTBROWSER_Labels, labels,
 	       LISTBROWSER_ColumnInfo, &columninfo,
 	       NoneSelected?LISTBROWSER_AutoFit:TAG_IGNORE, TRUE,
 	       NoneSelected?LISTBROWSER_Selected:TAG_IGNORE, -1,
@@ -929,14 +965,20 @@ void AttachToolList(const BOOL NoneSelected)
 
 void DetachToolList(void)
 {
+    if (!MainWin_Object)
+      return;
     if (MainWindow)
       if (SetGadgetAttrs(MG_List[MG_ListView], MainWindow, NULL,
 			 LISTBROWSER_Labels, ~0,
+			 LISTBROWSER_ColumnInfo, ~0,
 			 LISTBROWSER_AutoFit, TRUE,
 			 TAG_DONE))
 	RefreshGList(MG_List[MG_ListView], MainWindow, NULL, 1);
     else
-      SetAttrs(MG_List[MG_ListView], LISTBROWSER_Labels, ~0, TAG_DONE);
+      SetAttrs(MG_List[MG_ListView],
+	       LISTBROWSER_Labels, ~0,
+	       LISTBROWSER_ColumnInfo, ~0,
+	       TAG_DONE);
 }
 
 void UpdateRemoteDir(const char *dir)
@@ -1209,8 +1251,10 @@ void CreateInfoList(struct List *list)
 void FreeInfoList(struct List *list)
 {
     FreeListBrowserList(list);
-    if (listimage)
-      DisposeObject(listimage);
+    if (listimage) {
+	DisposeObject(listimage);
+	listimage=NULL;
+    }
 }
 
 /* EOF */

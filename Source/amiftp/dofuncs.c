@@ -10,7 +10,6 @@ int doconnect(struct SiteNode *sn)
     char        *account=NULL;
     char        *login;
     char        *ftphost;
-    int		rval;
     int         port=sn->sn_Port;
 
     if (!sn->sn_SiteAddress)

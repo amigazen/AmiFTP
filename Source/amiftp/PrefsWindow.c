@@ -31,10 +31,9 @@ enum {
 
 struct Gadget *MPG_List[NumGadgets_MPG];
 
-static char buf1[100],buf2[100],buf3[100],buf4[100],buf5[100],buf6[513];
+static char buf1[100],buf2[100],buf3[100],buf4[100],buf6[513];
 static char pubscreen[256];
 
-static struct DrawInfo *drinfo;
 static struct List tablist;
 static struct Gadget *pagelayout;
 static BOOL MainInterfaceRestart=FALSE;
@@ -263,10 +262,16 @@ struct Window *OpenMainPrefsWindow(void)
     else
       memset(buf6, 0, sizeof(buf6));
 
-    if (MainPrefs.mp_PubScreen)
-      strcpy(pubscreen, MainPrefs.mp_PubScreen);
-    else 
-      memset(pubscreen, 0, sizeof(pubscreen));
+    /* Always clear first: static buffer can retain prior prefs-session text. */
+    memset(pubscreen, 0, sizeof(pubscreen));
+    if (MainPrefs.mp_PubScreen && MainPrefs.mp_PubScreen[0]) {
+	strncpy(pubscreen, MainPrefs.mp_PubScreen, sizeof(pubscreen) - 1);
+	pubscreen[sizeof(pubscreen) - 1] = '\0';
+    }
+    else {
+	/* Prefs have no stored name: show the system default pubscreen. */
+	GetDefaultPubScreen(pubscreen);
+    }
 
     MainPrefsLayout=LayoutObject,
                      GA_DrawInfo, DrawInfo,
@@ -813,15 +818,17 @@ void UpdateConfig(void)
 	MainInterfaceRestart=TRUE;
     }
 
-    if (!MainPrefs.mp_PubScreen) {
-	if (strlen(pubscreen)) {
-	    MainPrefs.mp_PubScreen=strdup(pubscreen);
-	    ConfigChanged=TRUE;
-	    MainInterfaceRestart=TRUE;
+    /* Field may show GetDefaultPubScreen() when prefs have no name; only
+       persist edits when using a named screen (default-screen mode ignores it). */
+    if (!MainPrefs.mp_OpenOnDefaultScreen) {
+	if (!MainPrefs.mp_PubScreen) {
+	    if (strlen(pubscreen)) {
+		MainPrefs.mp_PubScreen=strdup(pubscreen);
+		ConfigChanged=TRUE;
+		MainInterfaceRestart=TRUE;
+	    }
 	}
-    }
-    else {
-	if (strecmp(MainPrefs.mp_PubScreen, pubscreen)) {
+	else if (strecmp(MainPrefs.mp_PubScreen, pubscreen)) {
 	    free(MainPrefs.mp_PubScreen);
 	    MainPrefs.mp_PubScreen=NULL;
 	    if (strlen(pubscreen))

@@ -48,7 +48,7 @@ int ftp_hookup(char *host, short port)
 {
     register struct hostent *hp = 0;
     struct mysockaddr_in hisctladdr;
-    int s, res, rval;
+    int s, res, rval = CONN_ERROR;
     LONG len;
     static char hostnamebuf[MAXHOSTNAMELEN + 1];
     char	*ftperr;
@@ -388,7 +388,7 @@ int command(char *fmt, ...)
 
 int sendrequest(char *cmd, char *local, char *remote)
 {
-    BPTR fh;
+    BPTR fh = 0;
     int sout=-1;
     register int bytes;
     int c;
@@ -608,12 +608,11 @@ int sendrequest(char *cmd, char *local, char *remote)
     }
     return retcode;
 }
-static char tbufs[50];
 
 int recvrequest(char *cmd, char *local, char *remote,char *lmode,
 		ULONG restartpoint)
 {
-    BPTR fh;
+    BPTR fh = 0;
     int sin=-1;
     int is_retr,tcrflag,bare_lfs=0;
     register int bytes;
@@ -1236,10 +1235,19 @@ int getreply(const int expecteof)
 int empty(fd_set *mask, const int sec)
 {
     struct timeval t;
+    int nfds;
+    int fd;
 
     t.tv_sec = (long) sec;
     t.tv_usec = 0;
-    return tcp_waitselect(32, mask, (fd_set *)NULL, (fd_set *)NULL, &t,NULL);
+    nfds = 0;
+    if (mask) {
+	for (fd = 0; fd < (int)FD_SETSIZE; fd++) {
+	    if (FD_ISSET(fd, mask) && fd + 1 > nfds)
+	      nfds = fd + 1;
+	}
+    }
+    return tcp_waitselect(nfds, mask, (fd_set *)NULL, (fd_set *)NULL, &t, NULL);
 }
 
 void abort_remote(const int din)

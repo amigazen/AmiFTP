@@ -133,7 +133,7 @@ int sgetc(const int sock)
 
 	if (DEBUG && (loops == 0 || (loops % 10) == 0))
 	    DebugLog("sgetc: waitselect loop=%d nfds=%d\n", loops, sock + 1);
-	res = tcp_waitselect(sock + 1, &rd, 0L, &ex, &t, &mask);
+	res = tcp_waitselect(sock + 1, &rd, NULL, &ex, &t, &mask);
 	if (DEBUG)
 	    DebugLog("sgetc: waitselect returned res=%ld mask=0x%lx rd=%d ex=%d\n",
 		(long)res, (unsigned long)mask,
@@ -217,10 +217,7 @@ void quit_ftp(void)
       (void) command("QUIT");
     close_files();
     data = -1;
-    if (MainWindow) {
-	DetachToolList();
-    }
-    ClearCache(TRUE);
+    ReleaseAllFileLists();
     InitCache();
 
     UpdateMainButtons(MB_DISCONNECTED);
@@ -331,13 +328,13 @@ void FixSiteList(void)
     struct SiteNode *parent,*sn;
 
     lbn=FirstNode(&SiteList);
-    while (lbn) {
+    while (lbn && lbn->ln_Succ) {
 	GetListBrowserNodeAttrs(lbn, LBNA_UserData, &parent, TAG_DONE);
-	if (parent->sn_MenuType==SLN_PARENT) {
+	if (parent && parent->sn_MenuType==SLN_PARENT) {
 	    lbn=GetSucc(lbn);
-	    if (lbn) {
+	    if (lbn && lbn->ln_Succ) {
 		GetListBrowserNodeAttrs(lbn, LBNA_UserData, &sn, TAG_DONE);
-		while (sn->sn_MenuType==SLN_CHILD) {
+		while (sn && sn->sn_MenuType==SLN_CHILD) {
 		    SetListBrowserNodeAttrs(lbn,
 					    LBNA_Flags,parent->sn_ShowChildren?NULL:LBFLG_HIDDEN,
 					    TAG_DONE);
@@ -397,12 +394,6 @@ int DLPath(Object *winobject, char *initialpath, char *newpath)
 
     UnlockWindow(winobject);
     return ret;
-}
-
-int makeremotedir()
-{
-/*    if (command("MKD %s", dir)==ERROR) {
-    }*/
 }
 
 // EOF

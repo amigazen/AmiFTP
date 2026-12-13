@@ -19,7 +19,6 @@ static int menu_Iconify(struct MenuItem *menuitem);
 static int menu_SelectAll(struct MenuItem *menuitem);
 static int menu_UnselectAll(struct MenuItem *menuitem);
 static int menu_Delete(struct MenuItem *menuitem);
-static int menu_Move(struct MenuItem *menuitem);
 static int menu_ClearCache(struct MenuItem *menuitem);
 static int menu_HostlistPrefs(struct MenuItem *menuitem);
 static int menu_BinaryTransferMode(struct MenuItem *menuitem);
@@ -341,6 +340,18 @@ void UpdateMenus(void)
     SetAttrs(MainWin_Object, WINDOW_MenuStrip, menu, TAG_DONE);
 }
 
+void FreeMainMenu(void)
+{
+    if (menu) {
+	if (MainWindow)
+	  ClearMenuStrip(MainWindow);
+	if (MainWin_Object)
+	  SetAttrs(MainWin_Object, WINDOW_MenuStrip, NULL, TAG_DONE);
+	FreeMenus(menu);
+	menu = NULL;
+    }
+}
+
 static int menu_Quit(struct MenuItem *menuitem)
 {
     return 0;
@@ -357,8 +368,10 @@ static int menu_SortByName(struct MenuItem *menuitem)
     if (FileList) {
 	LockWindow(MainWin_Object);
 	DetachToolList();
-	if (!CurrentState.ADTMode)
+	if (!CurrentState.ADTMode) {
 	  FileList=sort_filelist(FileList, SORTBYNAME, ASCENDING);
+	  SyncFileListCache();
+	}
 	else
 	  FileList=sort_ADT(FileList, SORTBYNAME);
 	AttachToolList(FALSE);
@@ -379,8 +392,10 @@ static int menu_SortByDate(struct MenuItem *menuitem)
     if (FileList) {
 	LockWindow(MainWin_Object);
 	DetachToolList();
-	if (!CurrentState.ADTMode) 
+	if (!CurrentState.ADTMode) {
 	  FileList=sort_filelist(FileList, SORTBYDATE, DESCENDING);
+	  SyncFileListCache();
+	}
 	else
 	  FileList=sort_ADT(FileList, SORTBYDATE);
 	AttachToolList(FALSE);
@@ -408,7 +423,7 @@ static int menu_SelectAll(struct MenuItem *menuitem)
 	 * Detach before changing LBNA_Selected on any node.
 	 */
 	DetachToolList();
-	for (node=GetHead(FileList);node;node=GetSucc(node)) {
+	for (node=ListHead(FileList);ListEnd(node);node=ListNext(node)) {
 	    GetListBrowserNodeAttrs(node, LBNA_Flags, &flags, TAG_DONE);
 	    if (!(flags&LBFLG_HIDDEN)) {
 		SetListBrowserNodeAttrs(node,
@@ -436,7 +451,7 @@ static int menu_UnselectAll(struct MenuItem *menuitem)
 	 * Detach before changing LBNA_Selected on any node.
 	 */
 	DetachToolList();
-	for (node=GetHead(FileList);node;node=GetSucc(node)) {
+	for (node=ListHead(FileList);ListEnd(node);node=ListNext(node)) {
 	    SetListBrowserNodeAttrs(node,
 				    LBNA_Selected, FALSE,
 				    TAG_DONE);
@@ -625,11 +640,6 @@ static int menu_Rename(struct MenuItem *menuitem)
     return 1;
 }
 
-static int menu_Move(struct MenuItem *menuitem)
-{
-    return 1;
-}
-
 static int menu_ClearCache(struct MenuItem *menuitem)
 {
     ClearCache(FALSE);
@@ -690,7 +700,7 @@ static int menu_ToggleADT(struct MenuItem *menuitem)
 		    Remove(node);
 		    FreeListBrowserNode(node);
 		}
-		for (node=GetHead(FileList);node;node=GetSucc(node)) {
+		for (node=ListHead(FileList);ListEnd(node);node=ListNext(node)) {
 		    SetListBrowserNodeAttrs(node, LBNA_Flags, LBFLG_CUSTOMPENS,
 					    TAG_DONE);
 		}
@@ -706,23 +716,24 @@ static int menu_ToggleADT(struct MenuItem *menuitem)
 	else {
 	    if (FileList) {
 		DetachToolList();
-		for (node=GetHead(FileList);node;node=GetSucc(node)) {
+		for (node=ListHead(FileList);ListEnd(node);node=ListNext(node)) {
 		    struct dirlist *n=(struct dirlist *)node->ln_Name;
-		    if (!n->new || n->hide) {
+		    if (!n || !n->new || n->hide) {
 			SetListBrowserNodeAttrs(node,
 						LBNA_Flags, LBFLG_CUSTOMPENS|LBFLG_HIDDEN,
 						LBNA_Selected, FALSE,
 						TAG_DONE);
 		    }
 		}
-		for (node=GetHead(FileList);node;node=GetSucc(node)) {
+		node = NULL;
+		for (node=ListHead(FileList);ListEnd(node);node=ListNext(node)) {
 		    ULONG flags;
 
 		    GetListBrowserNodeAttrs(node,LBNA_Flags, &flags, TAG_DONE);
 		    if (!(flags&LBFLG_HIDDEN))
 		      break;
 		}
-		if (!node) {
+		if (!node || !node->ln_Succ) {
 		    node=AllocListBrowserNode(6,
 					      LBNA_Column, 0,
 					      LBNCA_Text, GetAmiFTPString(Str_NoNewAminetFiles),
@@ -786,7 +797,7 @@ static int menu_ToggleDotFiles(struct MenuItem *menuitem)
 		DetachToolList();
 		for (node=ListHead(FileList);ListEnd(node);node=ListNext(node)) {
 		    struct dirlist *n=(struct dirlist *)node->ln_Name;
-		    if (n->name[0]=='.') {
+		    if (n && n->name && n->name[0]=='.') {
 			SetListBrowserNodeAttrs(node,
 						LBNA_Flags, LBFLG_CUSTOMPENS|LBFLG_HIDDEN,
 						LBNA_Selected, FALSE, TAG_DONE);

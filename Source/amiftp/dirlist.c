@@ -7,6 +7,14 @@
 
 #define ISDIR(x) (x)&0x4000
 
+/* listbrowser.gadget requires non-NULL LBNCA_Text pointers. */
+static const char col_empty[] = "";
+
+static const char *lbcoltext(const char *s)
+{
+    return (s != NULL) ? s : col_empty;
+}
+
 struct dirlist *new_direntry(char *name,char *date,char *owner,
 			     char *group,mode_t mode,size_t size)
 {
@@ -122,27 +130,32 @@ BOOL add_direntry(struct List *filelist, char *name, char *date,
 					       LBNA_Column,0,
 					       LBNA_Flags,flags,
 					       LBNCA_Text,tmp->name,
+					       LBNCA_CopyText,TRUE,
 					       LBNCA_FGPen,tmp->mode&0x4000?2:1,
 					       LBNA_Column,1,
 					       LBNCA_Integer,&tmp->size,
 					       LBNCA_Justification,LCJ_RIGHT,
 					       LBNCA_FGPen,tmp->mode&0x4000?2:1,
 					       LBNA_Column,2,
-					       LBNCA_Text,tmp->mode&0x4000?"(dir)":S_ISLNK(tmp->mode)?"(link)":"",
+					       LBNCA_Text,tmp->mode&0x4000?"(dir)":S_ISLNK(tmp->mode)?"(link)":col_empty,
+					       LBNCA_CopyText,TRUE,
 					       LBNCA_Justification,LCJ_RIGHT,
 					       LBNCA_FGPen,tmp->mode&0x4000?2:1,
 					       LBNA_Column,3,
-					       LBNCA_Text,tmp->date,
+					       LBNCA_Text,lbcoltext(tmp->date),
+					       LBNCA_CopyText,TRUE,
 					       LBNCA_Justification,LCJ_RIGHT,
 					       LBNCA_FGPen,tmp->mode&0x4000?2:1,
 					       LBNA_Column,4,
 					       LBNCA_FGPen,tmp->mode&0x4000?2:1,
 					       LBNCA_Justification,LCJ_RIGHT,	
-					       LBNCA_Text,tmp->owner,
+					       LBNCA_Text,lbcoltext(tmp->owner),
+					       LBNCA_CopyText,TRUE,
 					       LBNA_Column,5,
 					       LBNCA_Justification,LCJ_RIGHT,
 					       LBNCA_FGPen,tmp->mode&0x4000?2:1,
-					       LBNCA_Text,tmp->group,
+					       LBNCA_Text,lbcoltext(tmp->group),
+					       LBNCA_CopyText,TRUE,
 					       TAG_DONE);
 	if (tmp2) {
 	    tmp2->ln_Name=(void *)tmp;
@@ -159,7 +172,7 @@ void add_direntry_struct(struct List *filelist,
     struct Node *tmp,*tmp2;
     ULONG flags;
 
-    if ((!MainPrefs.mp_Showdotfiles) && dlist->name[0]=='.')
+    if (dlist->name && (!MainPrefs.mp_Showdotfiles) && dlist->name[0]=='.')
       flags=LBFLG_CUSTOMPENS|LBFLG_HIDDEN;
     else
       flags=LBFLG_CUSTOMPENS;
@@ -167,26 +180,31 @@ void add_direntry_struct(struct List *filelist,
     tmp2=AllocListBrowserNode(6,
 			      LBNA_Column,0,
 			      LBNA_Flags,flags,
-			      LBNCA_Text,dlist->name,
+			      LBNCA_Text,lbcoltext(dlist->name),
+			      LBNCA_CopyText,TRUE,
 			      LBNCA_FGPen,dlist->mode&0x4000?2:1,
 			      LBNA_Column,1,
 			      LBNCA_Integer,&dlist->size,
 			      LBNCA_Justification,LCJ_RIGHT,
 			      LBNCA_FGPen,dlist->mode&0x4000?2:1,
 			      LBNA_Column,2,
-			      LBNCA_Text,dlist->mode&0x4000?"(dir)":S_ISLNK(dlist->mode)?"(link)":"",
+			      LBNCA_Text,dlist->mode&0x4000?"(dir)":S_ISLNK(dlist->mode)?"(link)":col_empty,
+			      LBNCA_CopyText,TRUE,
 			      LBNCA_Justification,LCJ_RIGHT,
 			      LBNCA_FGPen,dlist->mode&0x4000?2:1,
 			      LBNA_Column,3,
-			      LBNCA_Text,dlist->date,
+			      LBNCA_Text,lbcoltext(dlist->date),
+			      LBNCA_CopyText,TRUE,
 			      LBNCA_Justification,LCJ_RIGHT,
 			      LBNCA_FGPen,dlist->mode&0x4000?2:1,
 			      LBNA_Column,4,
-			      LBNCA_Text,dlist->owner,
+			      LBNCA_Text,lbcoltext(dlist->owner),
+			      LBNCA_CopyText,TRUE,
 			      LBNCA_Justification,LCJ_RIGHT,
 			      LBNCA_FGPen,dlist->mode&0x4000?2:1,
 			      LBNA_Column,5,
-			      LBNCA_Text,dlist->group,
+			      LBNCA_Text,lbcoltext(dlist->group),
+			      LBNCA_CopyText,TRUE,
 			      LBNCA_Justification,LCJ_LEFT,
 			      LBNCA_FGPen,dlist->mode&0x4000?2:1,
 			      TAG_DONE);
@@ -242,8 +260,18 @@ void free_dirlist(struct List *filelist)
 {
     struct Node *node;
     struct dirlist *tmp;
+
+    if (!filelist)
+      return;
+    if (filelist == FileList) {
+	if (MainWin_Object)
+	  DetachToolList();
+	FileList = NULL;
+    }
     while (node=RemHead(filelist)) {
-	tmp=(void *)node->ln_Name;
+	tmp=(struct dirlist *)node->ln_Name;
+	node->ln_Name=NULL;
+	FreeListBrowserNode(node);
 	if (tmp) {
 	    if (tmp->name)
 	      free(tmp->name);
@@ -253,10 +281,8 @@ void free_dirlist(struct List *filelist)
 	      free(tmp->owner);
 	    if (tmp->group)
 	      free(tmp->group);
-
 	    free(tmp);
 	}
-	FreeListBrowserNode(node);
     }
     NewList(filelist);
 }
@@ -270,6 +296,8 @@ struct dirlist *sortupbyname(struct List *filelist,char *name, int dir)
 
     for (tmp2=ListHead(filelist);ListEnd(tmp2);tmp2=ListNext(tmp2)) {
 	tmp=(void *)tmp2->ln_Name;
+	if (!tmp || !tmp->name)
+	  continue;
 	if ((dir)==(ISDIR(tmp->mode))) {
 	    if (MainPrefs.mp_IgnoreCase)
 	      rval=stricmp(name,tmp->name);
@@ -281,7 +309,7 @@ struct dirlist *sortupbyname(struct List *filelist,char *name, int dir)
 	else if (dir)
 	  break;
     }
-    if (tmp2)
+    if (tmp2 && tmp2->ln_Succ)
       return (struct dirlist *)GetPred((struct Node *)tmp2);
     else {
 	if (!EmptyList(filelist))
@@ -299,6 +327,8 @@ struct dirlist *sortdownbyname(struct List *filelist,char *name,int dir)
 
     for (tmp2=ListHead(filelist);ListEnd(tmp2);tmp2=ListNext(tmp2)) {
 	tmp=(void *)tmp2->ln_Name;
+	if (!tmp || !tmp->name)
+	  continue;
 	if ((dir)==(ISDIR(tmp->mode))) {
 	    if (MainPrefs.mp_IgnoreCase)
 	      rval=stricmp(name,tmp->name);
@@ -310,7 +340,7 @@ struct dirlist *sortdownbyname(struct List *filelist,char *name,int dir)
 	else if (dir)
 	  break;
     }
-    if (tmp2)
+    if (tmp2 && tmp2->ln_Succ)
       return (struct dirlist *)GetPred((struct Node *)tmp2);
     else {
 	if (!EmptyList(filelist))
@@ -329,10 +359,14 @@ struct dirlist *sortupbydate(struct List *filelist,char *date)
 
     for (tmp2=ListHead(filelist);ListEnd(tmp2);tmp2=ListNext(tmp2)) {
 	tmp=(void *)tmp2->ln_Name;
-	if (isearlier(date,tmp->date))
+	if (!tmp)
+	  continue;
+	if (!date)
+	  continue;
+	if (!tmp->date || isearlier(date, tmp->date))
 	  break;
     }
-    if (tmp2)
+    if (tmp2 && tmp2->ln_Succ)
       return (struct dirlist *)GetPred((struct Node *)tmp2);
     else {
 	if (!EmptyList(filelist))
@@ -349,10 +383,14 @@ struct dirlist *sortdownbydate(struct List *filelist, char *date)
 
     for (tmp2 = ListHead(filelist); ListEnd(tmp2); tmp2 = ListNext(tmp2)) {
 	tmp=(void *)tmp2->ln_Name;
-	if (!isearlier(date, tmp->date))
+	if (!tmp)
+	  continue;
+	if (!date)
+	  continue;
+	if (!tmp->date || !isearlier(date, tmp->date))
 	  break;		/* need to go before next entry. */
     }
-    if (tmp2)
+    if (tmp2 && tmp2->ln_Succ)
       return (struct dirlist *)GetPred((struct Node *)tmp2);
     else {
 	if (!EmptyList(filelist))
@@ -426,6 +464,9 @@ long	datetotime(char *date)
     /* "Aug 19 19:47" */
     /* "Jan 10  1990" */
 
+    if (!date || !date[0])
+      return 0L;
+
     if (index(date, ':')) {
 	hour_time(date, &tm);
 	if (tm.tm_mon > current_month)
@@ -447,6 +488,8 @@ int isearlier(char *date1, char *date2)
     long	time1;
     long	time2;
 
+    if (!date1 || !date2)
+      return 0;
 
     time1 = datetotime(date1);
     time2 = datetotime(date2);
@@ -459,24 +502,27 @@ int isearlier(char *date1, char *date2)
 struct List *sort_filelist(struct List *old_filelist, int sort_mode,
 			   int sort_direction)
 {
-    struct Node *tmp,*next;
+    struct Node *tmp;
+    struct Node *next;
     struct List *new_filelist;
 
-    if (!FirstNode(old_filelist))
+    if (EmptyList(old_filelist))
       return old_filelist;
     new_filelist=malloc(sizeof(struct List));
     if (!new_filelist)
       return old_filelist;
     NewList(new_filelist);
-    tmp=FirstNode(old_filelist);
-    while(tmp) {
-	next=NextNode(tmp);
+    for (tmp=ListHead(old_filelist); ListEnd(tmp); tmp=next) {
+	next=ListNext(tmp);
 	Remove(tmp);
 	add_direntry_struct(new_filelist, (struct dirlist *)tmp->ln_Name,
 			    sort_mode, sort_direction);
 	FreeListBrowserNode(tmp);
-	tmp=next;
     }
+    /* Cache may still hold this List *; clear it before free. */
+    OrphanCacheFileList(old_filelist);
+    if (old_filelist==FileList)
+	FileList=NULL;
     free(old_filelist);
     return new_filelist;
 }

@@ -229,18 +229,19 @@ int Get_Clicked(void)
     ULONG sel;
     struct dirlist *curr;
 
+    sel = 0;
     for (node=ListHead(FileList);ListEnd(node);node=ListNext(node)) {
 	GetListBrowserNodeAttrs(node,
 				LBNA_Selected, &sel, TAG_DONE);
 	if (sel) break;
     }
     if (DEBUG) {
-	curr = node ? (struct dirlist *)node->ln_Name : NULL;
+	curr = (sel && node && node->ln_Succ) ? (struct dirlist *)node->ln_Name : NULL;
 	DebugLog("Get_Clicked: %s name=%s\n",
-	    node ? "selected" : "no selection",
+	    sel ? "selected" : "no selection",
 	    (curr && curr->name) ? curr->name : "-");
     }
-    if (node) {
+    if (sel) {
 	LockWindow(MainWin_Object);
 	if (CurrentState.ADTMode)
 	  DownloadFile(FileList, MainPrefs.mp_PreserveAminetDir?"T:":NULL,
@@ -473,12 +474,13 @@ int View_clicked(BOOL Readme)
     struct Node *node;
     ULONG sel;
 
+    sel = 0;
     for (node=ListHead(FileList);ListEnd(node);node=ListNext(node)) {
 	GetListBrowserNodeAttrs(node,
 				LBNA_Selected, &sel, TAG_DONE);
 	if (sel) break;
     }
-    if (node) {
+    if (sel && node && node->ln_Succ) {
 	LockWindow(MainWin_Object);
 	curr=(void *)node->ln_Name;
 	if (Readme) {
@@ -490,7 +492,7 @@ int View_clicked(BOOL Readme)
 		    struct dirlist tmpentry;
 		    char fname[200];
 
-		    strmfp(fname,curr->owner, readmename);
+		    strmfp(fname, curr->owner ? curr->owner : "", readmename);
 		    NewList(&tlist);
 		    memset(&tmpentry, 0, sizeof(tmpentry));
 		    tmpnode=AllocListBrowserNode(1,
@@ -720,20 +722,12 @@ int Dir_clicked(void)
 
     LockWindow(MainWin_Object);
     if (!change_remote_dir(GetString(MG_List[MG_DirName]), 0)) {
+	DetachToolList();
 	RemoveCacheEntry(CurrentState.CurrentRemoteDir);
 	if (head=read_remote_dir()) {
 	    AddCacheEntry(head, CurrentState.CurrentRemoteDir);
-	    SetGadgetAttrs(MG_List[MG_ListView], MainWindow, NULL,
-			   LISTBROWSER_Labels, ~0,
-			   TAG_DONE);
 	    FileList=head;
-	    if (SetGadgetAttrs(MG_List[MG_ListView], MainWindow, NULL,
-			       LISTBROWSER_Labels, FileList,
-			       LISTBROWSER_AutoFit, TRUE,
-			       LISTBROWSER_Selected, -1,
-			       LISTBROWSER_MakeVisible, 0,
-			       TAG_DONE))
-	      RefreshGList(MG_List[MG_ListView], MainWindow, NULL, 1);
+	    AttachToolList(TRUE);
 	    UpdateMainButtons(MB_NONESELECTED);
     }
 	UpdateWindowTitle();

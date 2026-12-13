@@ -52,11 +52,25 @@ void InitSpeedBarList(void)
     }
 }
 
+void DetachSpeedBarList(void)
+{
+    if (!MainWin_Object || !MG_List[MG_SpeedBar])
+      return;
+    if (MainWindow)
+      SetGadgetAttrs(MG_List[MG_SpeedBar], MainWindow, NULL,
+		     SPEEDBAR_Buttons, ~0,
+		     TAG_DONE);
+    else
+      SetAttrs(MG_List[MG_SpeedBar], SPEEDBAR_Buttons, ~0, TAG_DONE);
+}
+
 void FreeSpeedBarList(void)
 {
     struct Node *node;
     WORD i;
 
+    DetachSpeedBarList();
+    /* SpeedBarList must have been NewList'd (InitSpeedBarList). */
     while (node=RemHead(&SpeedBarList))
       FreeSpeedButtonNode(node);
 

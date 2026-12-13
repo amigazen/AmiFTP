@@ -243,12 +243,13 @@ int Get_clicked(void)
     if (!TCPStack)
       return 1;
 
+    sel = 0;
     for (node=ListHead(FileList);ListEnd(node);node=ListNext(node)) {
 	GetListBrowserNodeAttrs(node,
 				LBNA_Selected, &sel, TAG_DONE);
 	if (sel) break;
     }
-    if (node) {
+    if (sel) {
 	LockWindow(MainWin_Object);
 	if (CurrentState.ADTMode)
 	  DownloadFile(FileList, MainPrefs.mp_PreserveAminetDir?"T:":NULL,
@@ -331,6 +332,7 @@ int Put_clicked(void)
 		BPTR lock;
 		struct dirlist *entry;
 
+		memset(&fib, 0, sizeof(fib));
 		lock=Lock(DummyBuffer, SHARED_LOCK);
 		if (lock) {
 		    Examine(lock, &fib);
@@ -466,12 +468,13 @@ int View_clicked(BOOL Readme)
     if (!TCPStack)
       return 1;
 
+    sel = 0;
     for (node=ListHead(FileList);ListEnd(node);node=ListNext(node)) {
 	GetListBrowserNodeAttrs(node,
 				LBNA_Selected, &sel, TAG_DONE);
 	if (sel) break;
     }
-    if (node) {
+    if (sel && node && node->ln_Succ) {
 	LockWindow(MainWin_Object);
 	curr=(void *)node->ln_Name;
 	if (Readme) {
@@ -484,7 +487,7 @@ int View_clicked(BOOL Readme)
 		    struct dirlist tmpentry;
 		    char fname[200];
 
-		    strmfp(fname,curr->owner, readmename);
+		    strmfp(fname, curr->owner ? curr->owner : "", readmename);
 		    NewList(&tlist);
 		    memset(&tmpentry, 0, sizeof(tmpentry));
 		    tmpnode=AllocListBrowserNode(1,
@@ -674,9 +677,14 @@ void ViewFile(const char *file)
 
 int Site_clicked(void)
 {
+    char *sname;
+
+    sname = (char *)GetString(MG_List[MG_SiteName]);
+    if (!sname)
+	sname = "";
     DebugLog("Site_clicked: TCPStack=%ld text='%s'\n",
 	     (long)TCPStack,
-	     GetString(MG_List[MG_SiteName]) ? GetString(MG_List[MG_SiteName]) : "");
+	     sname);
     if (!TCPStack) {
 	DebugLog("Site_clicked: no TCP stack, skipping connect\n");
 	return 1;
@@ -723,21 +731,12 @@ int Dir_clicked(void)
 
     LockWindow(MainWin_Object);
     if (!change_remote_dir(GetString(MG_List[MG_DirName]), 0)) {
+	DetachToolList();
 	RemoveCacheEntry(CurrentState.CurrentRemoteDir);
 	if (head=read_remote_dir()) {
 	    AddCacheEntry(head, CurrentState.CurrentRemoteDir);
-	    SetGadgetAttrs(MG_List[MG_ListView], MainWindow, NULL,
-			   LISTBROWSER_Labels, ~0,
-			   TAG_DONE);
 	    FileList=head;
-	    if (SetGadgetAttrs(MG_List[MG_ListView], MainWindow, NULL,
-			       LISTBROWSER_Labels, FileList,
-			       LISTBROWSER_AutoFit, TRUE,
-			       LISTBROWSER_ColumnInfo, &columninfo,
-			       LISTBROWSER_Selected, -1,
-			       LISTBROWSER_MakeVisible, 0,
-			       TAG_DONE))
-	      RefreshGList(MG_List[MG_ListView], MainWindow, NULL, 1);
+	    AttachToolList(TRUE);
 	    UpdateMainButtons(MB_NONESELECTED);
     }
 	UpdateWindowTitle();
@@ -1029,8 +1028,8 @@ int LoadPrefs(void)
 void Log(char *file, unsigned long size, unsigned long cps,
 	 BOOL download, char *site, BOOL incomplete)
 {
-    BPTR fh;
 #if 0
+    BPTR fh;
     if (MainPrefs->Log) {
 	if (fh = Open(MainPrefs->LogFile, MODE_READWRITE)) {
 	    FPrintf(fh, "Date %s %ld %ld %s %s %s\n",

@@ -32,8 +32,10 @@ struct MsgPort *AppPort;
 
 struct CLIArguments *cliargs=NULL;
 extern STRPTR context[];
-int CXBRK(){return 0;}
+int CXBRK(void);
 void chkabort(void){return;}
+
+int CXBRK(void){return 0;}
 
 char *ErrorOpenLib="Couldn't open version %ld of %s.";
 char *ErrorNoPort="Couldn't open messageport.";
@@ -103,6 +105,12 @@ int main(int argc, char **argv)
     ME=(struct Process *)FindTask(NULL);
     oldwptr=ME->pr_WindowPtr;
 
+    /* Before any CleanUp() path: RemHead/EmptyList on BSS-zeroed lists corrupt. */
+    NewList(&SiteList);
+    NewList(&TempList);
+    NewList(&DropUploadList);
+    InitCache();
+
     MyOpenLibs();
 
     ag.ag_NAG.nag_BaseName="AmiFTP";
@@ -117,6 +125,9 @@ int main(int argc, char **argv)
     /* Buttons and toolbar visible by default */
     MainPrefs.mp_ShowButtons=TRUE;
     MainPrefs.mp_ShowToolBar=TRUE;
+    /* No prefs yet: use default public screen; mp_PubScreen stays NULL */
+    MainPrefs.mp_OpenOnDefaultScreen=TRUE;
+    MainPrefs.mp_UseDefaultFonts=TRUE;
 
     if (!argc) {
 	WB2CLI(_WBenchMsg, __stack, DOSBase);
@@ -198,11 +209,6 @@ int main(int argc, char **argv)
 	current_month = tm->tm_mon;
     }
 
-    /* Make sure the lists are initialized */
-
-    NewList(&SiteList);
-    NewList(&TempList);
-
     /* Copy the fontnames if the user specified any */
 
     if (CurrentState.PropFontSize) {
@@ -224,6 +230,7 @@ int main(int argc, char **argv)
 	char dirname[MAXPATHLEN+1];
 	char dname[MAXHOSTNAMELEN];
 	char *cp;
+	char *uname;
 	BPTR lock;
 
 	defaultanonymouspw=NULL;
@@ -233,8 +240,10 @@ int main(int argc, char **argv)
 	    if (cp=tcp_getlogin()) {
 		if (pw=(struct passwd *)tcp_getpwnam(cp)) {
 		    if (!tcp_gethostname(dname, sizeof(dname))) {
-			sprintf(dirname, "%s@%s", (char *)(pw->pw_name ? pw->pw_name : "user"),
-				dname);
+			uname = "user";
+			if (pw->pw_name)
+			    uname = (char *)pw->pw_name;
+			sprintf(dirname, "%s@%s", uname, dname);
 			defaultanonymouspw=strdup(dirname);
 		    }
 		    memset(dirname, 0, sizeof(dirname));
@@ -460,7 +469,31 @@ void MyOpenLibs()
 
 void CleanUp()
 {
+    struct Message *msg;
+
+    /* Be defensive: free dir lists before the window goes away (some paths
+     * skip quit_ftp(), and sort_filelist can leave a list outside the cache). */
+    ReleaseAllFileLists();
+
+    CloseTransferWindow();
+    CloseConnectWindow();
+    CloseSiteListWindow();
+    CloseMainPrefsWindow();
+
+    /* Be defensive: make sure main window is disposed before tearing down
+     * ports/libraries (some exit paths call CleanUp() directly). */
+    CloseMainWindow();
+
+    free_dirlist(&DropUploadList);
+
+    FreeSiteList(&SiteList);
+
     CloseTCP();
+
+    if (defaultanonymouspw && defaultanonymouspw != MainPrefs.mp_AnonymousPW) {
+	free(defaultanonymouspw);
+	defaultanonymouspw = NULL;
+    }
 
 #define FREE(x) if (x) free(x)
     FREE(MainPrefs.mp_LocalDir);
@@ -473,9 +506,9 @@ void CleanUp()
     FREE(MainPrefs.mp_FontName);
     FREE(MainPrefs.mp_ListFontName);
     FREE(MainPrefs.mp_PubScreen);
+    FREE(ConfigName);
 
 #undef FREE
-
 
     if (TimeRequest) {
 	if (TimeRequest->tr_node.io_Device)
@@ -503,8 +536,13 @@ void CleanUp()
     if (ARexx_Object)
       DisposeObject(ARexx_Object);
 
-    if (AppPort)
-      DeleteMsgPort(AppPort);
+    if (AppPort) {
+	while ((msg = GetMsg(AppPort)) != NULL) {
+	    ReplyMsg(msg);
+	}
+	DeleteMsgPort(AppPort);
+	AppPort = NULL;
+    }
 
     if (RexxSysBase)
       CloseLibrary((struct Library *)RexxSysBase);

@@ -45,7 +45,7 @@ SLW_Cancel (/1/)
 C_ancel
 ;
 SLW_OK (/1/)
-_OK
+_Ok
 ;
 SLW_Up (/1/)
 Up
@@ -95,7 +95,7 @@ SCW_Password (/1/)
 Pass_word
 ;
 SCW_OK (/1/)
-_OK
+_Ok
 ;
 SCW_Cancel (/1/)
 Ca_ncel
@@ -350,7 +350,7 @@ Str_AmiFTPError (/1/)
 AmiFTP error
 ;
 Str_OK (/1/)
-OK
+Ok
 ;
 Str_CANCEL (/1/)
 Cancel
@@ -474,7 +474,7 @@ SCW_AminetMode (//)
 Aminet-mode
 ;
 MPW_OK (//)
-_OK
+_Ok
 ;
 MPW_Cancel (//)
 C_ancel

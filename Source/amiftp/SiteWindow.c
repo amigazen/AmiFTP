@@ -68,8 +68,6 @@ int EditClicked(void);
 int RemoveClicked(void);
 int NewClicked(void);
 
-static ULONG lsecs,lmics;
-
 ULONG __asm __saveds
 PasswordHook(register __a0 struct Hook *Hook, register __a2 struct SGWork *Work,
 	     register __a1 ULONG *Msg)
@@ -655,7 +653,6 @@ static struct SiteNode *retnode;
 static BOOL ConnectMode;
 static ULONG lsel;
 static WORD width=0,height=0;
-static struct SiteNode *lastnode;
 
 struct SiteNode *OpenSiteListWindow(const BOOL Connect)
 {
@@ -965,9 +962,14 @@ struct Window *OpenSiteWindow(const BOOL Connect)
     struct Image *l;
     struct LayoutLimits limits;
     Object *l1;
+    STRPTR canceltext;
 
     if (SiteListWindow)
       return SiteListWindow;
+
+    canceltext = (STRPTR)"Ok";
+    if (Connect)
+	canceltext = GetAmiFTPString(SLW_Cancel);
 
     SiteListLayout = LayoutObject,
                        GA_DrawInfo, DrawInfo,
@@ -1047,7 +1049,7 @@ struct Window *OpenSiteWindow(const BOOL Connect)
                              StartMember, SLG_List[SLG_Cancel]=ButtonObject,
                                GA_ID, SLG_Cancel,
                                GA_RelVerify, TRUE,
-                               GA_Text, (char *)(Connect ? GetAmiFTPString(SLW_Cancel) : "OK"),
+                               GA_Text, canceltext,
                                ButtonEnd,
 			       CHILD_NominalSize, TRUE,
                              EndGroup, /* End of connect/disconnect-group */ //-5
@@ -1147,8 +1149,18 @@ struct Window *OpenSiteWindow(const BOOL Connect)
 void CloseSiteListWindow(void)
 {
     if (SiteListWin_Object) {
-	height=SiteListWindow->Height-SiteListWindow->BorderBottom-SiteListWindow->BorderTop;
-	width=SiteListWindow->Width-SiteListWindow->BorderLeft-SiteListWindow->BorderRight;
+	if (SLG_List[SLG_SiteList]) {
+	    if (SiteListWindow)
+	      SetGadgetAttrs(SLG_List[SLG_SiteList], SiteListWindow, NULL,
+			     LISTBROWSER_Labels, ~0,
+			     TAG_DONE);
+	    else
+	      SetAttrs(SLG_List[SLG_SiteList], LISTBROWSER_Labels, ~0, TAG_DONE);
+	}
+	if (SiteListWindow) {
+	    height=SiteListWindow->Height-SiteListWindow->BorderBottom-SiteListWindow->BorderTop;
+	    width=SiteListWindow->Width-SiteListWindow->BorderLeft-SiteListWindow->BorderRight;
+	}
 	DisposeObject(SiteListWin_Object);
 	SiteListLayout=NULL;
 	SiteListWin_Object=NULL;

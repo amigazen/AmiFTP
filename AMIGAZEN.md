@@ -20,33 +20,6 @@ amigazen project philosophy is based on openness:
 
 PRs for all of amigazen projects are gratefully received at [GitHub](https://github.com/amigazen/). While the focus now is on classic 68k software, it is intended that all amigazen project releases can be ported to other Amiga-like systems including AROS and MorphOS where feasible.
 
-## amigazen releases
-
-The following projects are currently Work in Progress and available at https://github.com/amigazen/
-
-- **Amiga Python 2** - Irmen de Jong's Amiga Python 2 port updated to the final version, Python 2.7.18
-- **AWeb 3** - Yvon Rozijn's AWeb APL edition updated to build with Roadshow and ReAction
-- **unsui** including _UniLib3_ and _shami_ - a POSIX runtime environment including C standard library, shell and command line tools
-- _UniLib3_ An updated, POSIX-compatible C library based on David Gay's unix.lib and including new implementations of pthread, librt, psockets, iconv, regex and more
-- **ToolKit** - SDK configurations and tools to use alongside the Amiga NDK including:
-- _Codex_ - a new Amiga coding standards C linting tool
-- _make-amiga_ - the last Amiga compatible version of GNU make
-- _ctags-amiga_ and _etags-amiga_ - Exactly as it says ctags and etags, but for Amiga
-- _rman-amiga_ - a port of the PolyglotMan man page generator
-- _texinfo-amiga_ - the makeinfo command for converting info format documents into man pages, AmigaGuide docs, printed manuals and more
-- _FileTypes_ - Python and MarkDown FileType syntax highlighting plugins for TextEdit and CodeCraft
-- _z.library_ - zlib as a shared library - updated to the latest zlib
-- _asyncio.library_ - Martin Taillefer's asyncio shared library - bug fixed
-- _gtlayout.library_ - Olaf Barthel's GadTools layout shared library - updated with SFD file and new style header files
-- _reaction.lib_sasc_ - a link library for Reaction and SAS/C to auto open class libraries
-- _OpenTriton_ - Stefan Zeiger's triton.library application framework
-- _BGUI_ - The BGUI Boopsi GUI application framework
-_ _APlusPlus_
-_ _OUI_
-_ _
-- _Insight_ - after meditation comes... Insight, a guru error LastAlert tool
-- _CShell_ - Matt Dillon's CShell an Amiga native csh-like shell
-
 ## About ToolKit
 
 **ToolKit** exists to solve the problem that most Amiga software was written in the 1980s and 90s, by individuals working alone, each with their own preferred setup for where their dev tools are run from, where their include files, static libs and other toolchain artifacts could be found, which versions they used and which custom modifications they made. Open source collaboration did not exist as we know it in 2025. 

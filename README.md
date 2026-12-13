@@ -83,4 +83,4 @@ Yes. Code, testing, documentation, and translations are welcome and will remain 
 
 *Amiga* is a trademark of **Amiga Inc**.
 
-Original AmiFTP by **Magnus Lilja**, released to the open source community.
+Original AmiFTP by **Magnus Lilja**, released to the open source community under MIT license terms.
