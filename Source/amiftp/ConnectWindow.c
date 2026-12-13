@@ -21,7 +21,7 @@ struct Gadget *CG_List[NumGadgets_CG];
 int ConnectSite(struct SiteNode *sn, const BOOL noscan)
 {
     BOOL Continue=TRUE;
-    ULONG wmask,signal,mainwinsignal,done=FALSE;
+    ULONG wmask,signal,done=FALSE;
     struct List *head;
     int retcode, result;
     extern BOOL SilentMode;
@@ -59,8 +59,34 @@ int ConnectSite(struct SiteNode *sn, const BOOL noscan)
 	if (DEBUG)
 	    DebugLog("ConnectSite: doconnect OK\n");
 	strncpy(CurrentState.CurrentSite, sn->sn_SiteAddress, 50);
+	CurrentState.CurrentSite[sizeof(CurrentState.CurrentSite) - 1] = '\0';
 	UpdateSiteName(CurrentState.CurrentSite);
 	remote_os_type=sn->sn_VMSDIR;
+
+	/* Remember session for Add to sitelist and ARexx getattr. */
+	if (sn->sn_Anonymous || sn->sn_LoginName == NULL ||
+	    sn->sn_LoginName[0] == '\0') {
+	    CurrentState.LoginName[0] = '\0';
+	    CurrentState.Password[0] = '\0';
+	}
+	else {
+	    strncpy(CurrentState.LoginName, sn->sn_LoginName,
+		    sizeof(CurrentState.LoginName) - 1);
+	    CurrentState.LoginName[sizeof(CurrentState.LoginName) - 1] = '\0';
+	    if (sn->sn_Password && sn->sn_Password[0]) {
+		strncpy(CurrentState.Password, sn->sn_Password,
+			sizeof(CurrentState.Password) - 1);
+		CurrentState.Password[sizeof(CurrentState.Password) - 1] = '\0';
+	    }
+	    else
+		CurrentState.Password[0] = '\0';
+	}
+	if (sn->sn_Protocol == PROTO_SFTP)
+	    CurrentState.Proxy = 0;
+	else
+	    CurrentState.Proxy = sn->sn_Proxy;
+	if (sn->sn_Port)
+	    CurrentState.Port = sn->sn_Port;
 
 	if (sn->sn_RemoteDir) {
 	    PrintConnectStatus(GetAmiFTPString(CW_ChangingDirectory));
@@ -81,7 +107,9 @@ int ConnectSite(struct SiteNode *sn, const BOOL noscan)
 		RefreshGList(CG_List[CG_Status], ConnectWindow, NULL, 1);
 	    if (DEBUG)
 		DebugLog("ConnectSite: read_remote_dir / ReadRecentList\n");
-	    if (head=sn->sn_ADT?ReadRecentList():read_remote_dir()) {
+	    /* Aminet ADT mode is FTP-only. */
+	    if (head=(sn->sn_ADT && sn->sn_Protocol!=PROTO_SFTP)
+		     ?ReadRecentList():read_remote_dir()) {
 		if (DEBUG)
 	DebugLog("ConnectSite: loaded dirlist (ADT=%ld)\n", (long)sn->sn_ADT);
 		if (MainWindow)
@@ -89,10 +117,13 @@ int ConnectSite(struct SiteNode *sn, const BOOL noscan)
 				 LISTBROWSER_Labels, ~0, TAG_DONE);
 		else
 		  SetAttrs(MG_List[MG_ListView], LISTBROWSER_Labels, ~0, TAG_DONE);
-		if (CurrentState.ADTMode!=sn->sn_ADT) {
-		    CurrentState.ADTMode=sn->sn_ADT;
-		    ChangeAmiFTPMode();
-    }
+		{
+		    int adtmode = (sn->sn_Protocol == PROTO_SFTP) ? 0 : sn->sn_ADT;
+		    if (CurrentState.ADTMode!=adtmode) {
+			CurrentState.ADTMode=adtmode;
+			ChangeAmiFTPMode();
+		    }
+		}
 		AddCacheEntry(head, CurrentState.CurrentRemoteDir);
 		FileList=head;
 		if (MainWindow)
@@ -129,7 +160,13 @@ int ConnectSite(struct SiteNode *sn, const BOOL noscan)
 
     if (result==CONN_ABORTED) {
 	CloseConnectWindow();
+	if (MainWindow && MainWindow->UserPort) {
+	    struct IntuiMessage *im;
+	    while ((im = (struct IntuiMessage *)GetMsg(MainWindow->UserPort)))
+		ReplyMsg((struct Message *)im);
+	}
 	UnlockWindow(MainWin_Object);
+	UpdateMainButtons(MB_DISCONNECTED);
 	return CONN_ERROR;
     }
 
@@ -154,21 +191,19 @@ int ConnectSite(struct SiteNode *sn, const BOOL noscan)
 	  RefreshGList(CG_List[CG_Abort], ConnectWindow, NULL, 1);
 	done=Continue?FALSE:TRUE;
 	GetAttr(WINDOW_SigMask, ConnectWin_Object, &signal);
-	GetAttr(WINDOW_SigMask, MainWin_Object, &mainwinsignal);
 
 	if (!SilentMode) {
 	    while (!done) {
-		wmask=Wait(signal|mainwinsignal|AG_Signal);
+		/* Do not Wait() the main window: it is LockWindow'd and
+		 * listbrowser IDCMP here Enforcer-crashes. */
+		wmask=Wait(signal|AG_Signal);
 		if (wmask&AG_Signal)
 		  HandleAmigaGuide();
 		if (wmask&signal)
 		  done=HandleConnectIDCMP();
-		if (wmask&mainwinsignal)
-		  HandleMainWindowIDCMP(FALSE);
     }
 	}
 	CloseConnectWindow();
-	UpdateMainButtons(connected?MB_NONESELECTED:MB_DISCONNECTED);
     }
     if (retcode==CONN_OK && CurrentState.ADTMode && MainPrefs.mp_ShowMOTD) {
 	if (MOTDDate>MainPrefs.mp_LastAMOTD) {
@@ -197,7 +232,13 @@ int ConnectSite(struct SiteNode *sn, const BOOL noscan)
     }
 	}
     }
+    if (MainWindow && MainWindow->UserPort) {
+	struct IntuiMessage *im;
+	while ((im = (struct IntuiMessage *)GetMsg(MainWindow->UserPort)))
+	    ReplyMsg((struct Message *)im);
+    }
     UnlockWindow(MainWin_Object);
+    UpdateMainButtons(connected?MB_NONESELECTED:MB_DISCONNECTED);
     return retcode;
     }
 

@@ -367,5 +367,7 @@ extern const APTR _MENU_RawCommand;
 #define MENU_RawCommand ((APTR) &_MENU_RawCommand)
 extern const APTR _MENU_Rename;
 #define MENU_Rename ((APTR) &_MENU_Rename)
+extern const APTR _SCW_Protocol;
+#define SCW_Protocol ((APTR) &_SCW_Protocol)
 
 #endif /*   !AmiFTP_CAT_H  */

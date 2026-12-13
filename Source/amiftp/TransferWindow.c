@@ -441,7 +441,10 @@ int UploadFile(struct List *transferlist, const char *remote, const int binary)
 	    FileSize=size;
 	    last=0;
 	}
-	res=sendrequest("STOR",entry->name,(char *)stor_remote);
+	if (CurrentProtocol == PROTO_SFTP)
+	  res=sftp_put_file(entry->name, (char *)stor_remote);
+	else
+	  res=sendrequest("STOR",entry->name,(char *)stor_remote);
 	if (rem) {
 	    free(rem);
 	    rem=NULL;
@@ -663,6 +666,11 @@ int get_file(char *name, char *localname, int size)
 	    DebugLog("get_file: CheckExists returned TRUE, skip transfer\n");
 	return TRSF_OK;
     }
+    if (CurrentProtocol == PROTO_SFTP) {
+	if (DEBUG)
+	    DebugLog("get_file: sftp_get_file %s -> %s\n", name, localname);
+	return sftp_get_file(name, localname, size);
+    }
     if (DEBUG)
 	DebugLog("get_file: recvrequest RETR %s -> %s\n", name, localname);
     rval = recvrequest("RETR", localname, name, "w", restartpoint);
@@ -811,8 +819,7 @@ int GetDir(char *remote_parent, char *local_parent, char *name, char *localname)
 	    goto out;
 	}
 	UnLock(newdir);
-	command("CWD %s",rdir);
-	if (code!=250) {
+	if (change_remote_dir(rdir, 0)) {
 	    free(rdir);
 	    free(ldir);
 	    rval=TRSF_FAILED;
@@ -951,7 +958,7 @@ int GetDir(char *remote_parent, char *local_parent, char *name, char *localname)
 	  free(entry->localname);
 	free(entry);
     }
-    command("CWD %s",remote_parent);
+    (void)change_remote_dir(remote_parent, 0);
     return TRSF_OK;
   out:
     while(entry=(struct QueueEntry *)RemHead(&Queue)) {
@@ -965,7 +972,7 @@ int GetDir(char *remote_parent, char *local_parent, char *name, char *localname)
 	  free(entry->localname);
 	free(entry);
     }
-    command("CWD %s",remote_parent);
+    (void)change_remote_dir(remote_parent, 0);
     return rval;
 }
 

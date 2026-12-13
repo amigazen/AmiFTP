@@ -30,7 +30,7 @@ SLW_SiteList (/1/)
 FTP Sites
 ;
 SLW_Connect (/1/)
-_Connect
+Connec_t
 ;
 SLW_New (/1/)
 _New site
@@ -42,7 +42,7 @@ SLW_Remove (/1/)
 _Remove
 ;
 SLW_Cancel (/1/)
-C_ancel
+_Cancel
 ;
 SLW_OK (/1/)
 _Ok
@@ -71,13 +71,13 @@ SCW_SiteConfigurationWindow (/1/)
 AmiFTP Site Configuration
 ;
 SCW_Name (/1/)
-Na_me
+_Name
 ;
 SCW_Site (/1/)
 _Site
 ;
 SCW_Port (/1/)
-_Port
+Por_t
 ;
 SCW_RemDir (/1/)
 _Auto-cd to drawer
@@ -98,7 +98,7 @@ SCW_OK (/1/)
 _Ok
 ;
 SCW_Cancel (/1/)
-Ca_ncel
+_Cancel
 ;
 SCW_OS (/1/)
 Operating S_ystem
@@ -107,7 +107,7 @@ SCW_Proxy (/1/)
 Pro_xy
 ;
 SCW_HotList (/1/)
-_HotList
+_Hotlist
 ;
 ; Transfer window
 ;
@@ -130,7 +130,7 @@ TW_DataTransferred (/1/)
 Data transferred
 ;
 TW_Abort (/1/)
-Abort transfer
+_Abort transfer
 ;
 TW_FileExists (/1/)
 File '%s' already exists.\nOld filesize is: %ld bytes (new %ld bytes).\n
@@ -185,7 +185,7 @@ MW_DirName (/1/)
 Drawer
 ;
 MW_DownloadDir (/1/)
-L_ocal drawer
+_Local drawer
 ;
 MW_Parent (/1/)
 _Parent
@@ -209,7 +209,7 @@ MW_DeleteRequest (/1/)
 Are you sure you want to\ndelete these files?
 ;
 MW_DeleteCancel (/1/)
-Delete|Cancel
+_Delete|_Cancel
 ;
 MW_Reload (/1/)
 _Reload
@@ -220,7 +220,7 @@ CW_WinTitle (/1/)
 AmiFTP Connect window
 ;
 CW_Abort (/1/)
-Abort
+_Abort
 ;
 CW_Site (/1/)
 Site:
@@ -270,7 +270,7 @@ MENU_TagAll (/2/)
 A\000Tag all
 ;
 MENU_UntagAll (/2/)
-U\000Untag all
+Z\000Untag all
 ;
 MENU_TransferMode (/2/)
 Transfer mode
@@ -477,7 +477,7 @@ MPW_OK (//)
 _Ok
 ;
 MPW_Cancel (//)
-C_ancel
+_Cancel
 ;
 TW_TimeLeft (//)
 Time left
@@ -558,4 +558,7 @@ Send FTP command
 ;
 MENU_Rename (//)
 Rename
+;
+SCW_Protocol (//)
+_Protocol
 ;

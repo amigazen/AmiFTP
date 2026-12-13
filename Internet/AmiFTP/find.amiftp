@@ -21,7 +21,7 @@
 
 /* START OF CONFIGURATION VARIABLES */
 
-dldir = "ram:" 			/* Your default downloading directory */
+dldir = "RAM:" 			/* Your default downloading directory */
 AmiFTP_bin = "amiftp" 	/* Full path to the AmiFTP binary */
 sitename = "ftp.uni-paderborn.de"	/* The default Aminet site you are using */
 pubscreen = "Workbench"			/* AmiFTP's public screen */

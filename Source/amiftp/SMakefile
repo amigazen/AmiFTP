@@ -20,7 +20,8 @@ DOCS= doc/AmiFTP.guide doc/HISTORY doc/README doc/AmiFTP.readme
 SRCS= 	misc.c data.c dofuncs.c change_dir.c readdir.c dirlist.c \
 	MainWindow.c AmiFTP.c TransferWindow.c SiteWindow.c config.c \
 	PrefsWindow.c ConnectWindow.c ftp.c rexx.c cache.c main.c locale.c \
-	AmiFTP_Cat.c AGuide.c ADT.c Menu.c SpeedBar.c
+	AmiFTP_Cat.c AGuide.c ADT.c Menu.c SpeedBar.c \
+	sftpsite.c sftp_amissh_io.c sftp_buf.c sftp_core.c reqgui.c
 #lex.c 
 OBJ =	obj/
 OBJS=  	$(OBJ)misc.o $(OBJ)data.o $(OBJ)dofuncs.o \
@@ -28,7 +29,9 @@ OBJS=  	$(OBJ)misc.o $(OBJ)data.o $(OBJ)dofuncs.o \
 	$(OBJ)AmiFTP.o $(OBJ)TransferWindow.o $(OBJ)SiteWindow.o $(OBJ)config.o \
 	$(OBJ)PrefsWindow.o $(OBJ)ConnectWindow.o $(OBJ)ftp.o $(OBJ)rexx.o \
 	$(OBJ)cache.o $(OBJ)main.o $(OBJ)locale.o $(OBJ)AmiFTP_Cat.o \
-	$(OBJ)AGuide.o $(OBJ)ADT.o $(OBJ)Menu.o $(OBJ)SpeedBar.o
+	$(OBJ)AGuide.o $(OBJ)ADT.o $(OBJ)Menu.o $(OBJ)SpeedBar.o \
+	$(OBJ)sftpsite.o $(OBJ)sftp_amissh_io.o $(OBJ)sftp_buf.o $(OBJ)sftp_core.o \
+	$(OBJ)reqgui.o
 EXTOBJS= /wb2cli/wb2cli.o /sprintf/sprintf.o 
 
 #$(OBJ)lex.o
@@ -179,3 +182,8 @@ $(OBJ)AGuide.o: AGuide.c AmiFTP.h $(GST)
 $(OBJ)ADT.o: ADT.c AmiFTP.h $(GST)
 $(OBJ)Menu.o: Menu.c AmiFTP.h gui.h $(GST)
 $(OBJ)SpeedBar.o: SpeedBar.c AmiFTP.h gui.h penmapimages.c $(GST)
+$(OBJ)sftpsite.o: sftpsite.c AmiFTP.h sftpsite.h sftp.h sftp_amissh_io.h $(GST)
+$(OBJ)reqgui.o: reqgui.c AmiFTP.h gui.h reqgui.h $(GST)
+$(OBJ)sftp_amissh_io.o: sftp_amissh_io.c AmiFTP.h sftp.h sftp_amissh_io.h $(GST)
+$(OBJ)sftp_buf.o: sftp_buf.c sftp_buf.h sftp_sys.h
+$(OBJ)sftp_core.o: sftp_core.c sftp.h sftp_buf.h sftp_sys.h

@@ -24,7 +24,8 @@ int SL_Bottom(void);
 int NewGroup(void);
 
 enum {
-    ESG_SiteName=0, ESG_SiteAddress, ESG_Port, ESG_RemDir, ESG_LocString, ESG_LocGad,
+    ESG_SiteName=0, ESG_SiteAddress, ESG_Port, ESG_Protocol, ESG_RemDir,
+    ESG_LocString, ESG_LocGad,
     ESG_Anonymous, ESG_LoginName, ESG_Password, ESG_LSType, ESG_HotList,
     ESG_Proxy, ESG_OK, ESG_Cancel, ESG_ADT,
     NumGadgets_ESG};
@@ -38,6 +39,20 @@ static STRPTR lsnames[]=
     "DOS",
     NULL
 };
+
+/* Chooser labels: FTP always; SFTP only when amissh.library opened. */
+static STRPTR protonames_ftp[]=
+{
+    "FTP",
+    NULL
+};
+static STRPTR protonames_both[]=
+{
+    "FTP",
+    "SFTP",
+    NULL
+};
+static struct List *protolist;
 
 struct List *objlist;
 struct Hook EditHook;
@@ -234,6 +249,41 @@ ULONG HandleEditSiteIDCMP(void)
 	    break;
 	  case WMHI_GADGETUP:
 	    switch (result & WMHI_GADGETMASK) {
+	      case ESG_Protocol:
+		{
+		    ULONG proto, dis, port;
+
+		    GetAttr(CHOOSER_Active, ESG_List[ESG_Protocol], &proto);
+		    dis = (proto == PROTO_SFTP) ? TRUE : FALSE;
+		    if (ESG_List[ESG_Proxy] &&
+			SetGadgetAttrs(ESG_List[ESG_Proxy], EditSiteWindow, NULL,
+				       GA_Disabled, dis, TAG_DONE))
+		      RefreshGList(ESG_List[ESG_Proxy], EditSiteWindow, NULL, 1);
+		    if (ESG_List[ESG_ADT] &&
+			SetGadgetAttrs(ESG_List[ESG_ADT], EditSiteWindow, NULL,
+				       GA_Disabled, dis, TAG_DONE))
+		      RefreshGList(ESG_List[ESG_ADT], EditSiteWindow, NULL, 1);
+		    if (ESG_List[ESG_LSType] &&
+			SetGadgetAttrs(ESG_List[ESG_LSType], EditSiteWindow, NULL,
+				       GA_Disabled, dis, TAG_DONE))
+		      RefreshGList(ESG_List[ESG_LSType], EditSiteWindow, NULL, 1);
+		    /* Switch default port when still on the other protocol's default. */
+		    if (ESG_List[ESG_Port]) {
+			port = 0;
+			GetAttr(INTEGER_Number, ESG_List[ESG_Port], &port);
+			if (proto == PROTO_SFTP && (port == 0 || port == 21)) {
+			    if (SetGadgetAttrs(ESG_List[ESG_Port], EditSiteWindow, NULL,
+					       INTEGER_Number, 22, TAG_DONE))
+			      RefreshGList(ESG_List[ESG_Port], EditSiteWindow, NULL, 1);
+			}
+			else if (proto == PROTO_FTP && (port == 0 || port == 22)) {
+			    if (SetGadgetAttrs(ESG_List[ESG_Port], EditSiteWindow, NULL,
+					       INTEGER_Number, 21, TAG_DONE))
+			      RefreshGList(ESG_List[ESG_Port], EditSiteWindow, NULL, 1);
+			}
+		    }
+		}
+		break;
 	      case ESG_Anonymous:
 		{
 		    ULONG attr;
@@ -270,6 +320,8 @@ struct Window *OpenEditSiteWindow(struct SiteNode *sn)
 {
     struct LayoutLimits limits;
     Object *l1,*l2, *l3, *l4, *l5, *l6;
+    ULONG proto_active;
+    ULONG sftp_dis;
 
     if (EditSiteWindow)
       return EditSiteWindow;
@@ -277,6 +329,20 @@ struct Window *OpenEditSiteWindow(struct SiteNode *sn)
     objlist=ChooserLabelsA(lsnames);
     if (!objlist)
       return NULL;
+
+    /* SFTP chooser entry only when amissh.library is present. */
+    protolist=ChooserLabelsA(AmiSshAvailable ? protonames_both : protonames_ftp);
+    if (!protolist) {
+	FreeChooserLabels(objlist);
+	objlist=NULL;
+	return NULL;
+    }
+    proto_active = sn->sn_Protocol;
+    if (!AmiSshAvailable || proto_active > PROTO_SFTP)
+	proto_active = PROTO_FTP;
+    if (!AmiSshAvailable)
+	proto_active = PROTO_FTP;
+    sftp_dis = (proto_active == PROTO_SFTP) ? TRUE : FALSE;
 
     AddToSiteList=FALSE;
     if (sn->sn_Node.ln_Name)
@@ -351,6 +417,18 @@ struct Window *OpenEditSiteWindow(struct SiteNode *sn)
                        CHILD_WeightedWidth, 0,
                        Label(GetAmiFTPString(SCW_Port)),
 
+                     StartMember, ESG_List[ESG_Protocol]=ChooserObject,
+                       CHOOSER_Labels, protolist,
+                       CHOOSER_AutoFit, TRUE,
+                       CHOOSER_PopUp, TRUE,
+                       CHOOSER_Active, proto_active,
+                       GA_ID, ESG_Protocol,
+                       GA_RelVerify, TRUE,
+                       GA_Disabled, AmiSshAvailable ? FALSE : TRUE,
+                       ChooserEnd,
+                       CHILD_WeightedWidth, 0,
+                       Label(GetAmiFTPString(SCW_Protocol)),
+
                      StartMember, ESG_List[ESG_RemDir]=StringObject,
                        GA_ID, ESG_RemDir,
                        GA_RelVerify, TRUE,
@@ -420,6 +498,7 @@ struct Window *OpenEditSiteWindow(struct SiteNode *sn)
                          CHOOSER_Active, sn->sn_VMSDIR,
                          GA_ID, ESG_LSType,
                          GA_RelVerify, TRUE,
+                         GA_Disabled, sftp_dis,
                          ChooserEnd,
                          CHILD_WeightedWidth, 0,
                          Label(GetAmiFTPString(SCW_OS)),
@@ -430,6 +509,7 @@ struct Window *OpenEditSiteWindow(struct SiteNode *sn)
                          GA_RelVerify, TRUE,
                          GA_Text, GetAmiFTPString(SCW_Proxy),
                          GA_Selected, sn->sn_Proxy,
+                         GA_Disabled, sftp_dis,
                          CHECKBOX_TextPlace, PLACETEXT_LEFT,
                          CheckBoxEnd,
                        LAYOUT_AddChild, l6=VLayoutObject, 
@@ -445,6 +525,7 @@ struct Window *OpenEditSiteWindow(struct SiteNode *sn)
                          GA_RelVerify, TRUE,
                          GA_Text, GetAmiFTPString(SCW_AminetMode),
                          GA_Selected, sn->sn_ADT,
+                         GA_Disabled, sftp_dis,
                          CHECKBOX_TextPlace, PLACETEXT_LEFT,
                          CheckBoxEnd,
                       EndGroup,EndGroup,CHILD_WeightedWidth, 0,
@@ -475,8 +556,13 @@ struct Window *OpenEditSiteWindow(struct SiteNode *sn)
                        CHILD_WeightMinimum, TRUE,
                    LayoutEnd;
 
-    if (!EditSiteLayout)
-      return NULL;
+    if (!EditSiteLayout) {
+	FreeChooserLabels(objlist);
+	objlist=NULL;
+	FreeChooserLabels(protolist);
+	protolist=NULL;
+	return NULL;
+    }
 
     if (sn->sn_MenuType==SLN_PARENT) {
 	SetAttrs(l4,
@@ -492,6 +578,7 @@ struct Window *OpenEditSiteWindow(struct SiteNode *sn)
 	SetAttrs(l3,
 		 LAYOUT_RemoveChild, ESG_List[ESG_SiteAddress],
 		 LAYOUT_RemoveChild, ESG_List[ESG_Port],
+		 LAYOUT_RemoveChild, ESG_List[ESG_Protocol],
 		 LAYOUT_RemoveChild, ESG_List[ESG_RemDir],
 		 LAYOUT_RemoveChild, l1,
 		 LAYOUT_RemoveChild, l2,
@@ -518,15 +605,26 @@ struct Window *OpenEditSiteWindow(struct SiteNode *sn)
                           WINDOW_InterpretUserData, WGUD_FUNC,
                         EndWindow;
 
-    if (!EditSiteWin_Object)
-      return NULL;
+    if (!EditSiteWin_Object) {
+	DisposeObject(EditSiteLayout);
+	EditSiteLayout=NULL;
+	FreeChooserLabels(objlist);
+	objlist=NULL;
+	FreeChooserLabels(protolist);
+	protolist=NULL;
+	return NULL;
+    }
 
     if (EditSiteWindow=RA_OpenWindow(EditSiteWin_Object)) {
 	return EditSiteWindow;
     }
-    DisposeObject(EditSiteLayout);
+    DisposeObject(EditSiteWin_Object);
+    EditSiteWin_Object=NULL;
     EditSiteLayout=NULL;
-
+    FreeChooserLabels(objlist);
+    objlist=NULL;
+    FreeChooserLabels(protolist);
+    protolist=NULL;
     return NULL;
 }
 
@@ -585,11 +683,24 @@ void CloseEditSiteWindow(struct SiteNode *sn)
 		GetAttr(INTEGER_Number, ESG_List[ESG_Port], &attr);
 		sn->sn_Port=attr;
 
+		GetAttr(CHOOSER_Active, ESG_List[ESG_Protocol], &attr);
+		sn->sn_Protocol = (char)attr;
+		if (!AmiSshAvailable)
+		  sn->sn_Protocol = PROTO_FTP;
+		if (sn->sn_Protocol == PROTO_SFTP) {
+		    sn->sn_Proxy = 0;
+		    sn->sn_ADT = 0;
+		    if (sn->sn_Port == 0 || sn->sn_Port == 21)
+		      sn->sn_Port = 22;
+		}
+
 		GetAttr(GA_Selected, ESG_List[ESG_Proxy], &attr);
-		sn->sn_Proxy=attr;
+		if (sn->sn_Protocol != PROTO_SFTP)
+		  sn->sn_Proxy=attr;
 
 		GetAttr(GA_Selected, ESG_List[ESG_ADT], &attr);
-		sn->sn_ADT=attr;
+		if (sn->sn_Protocol != PROTO_SFTP)
+		  sn->sn_ADT=attr;
 
 		GetAttr(CHOOSER_Active, ESG_List[ESG_LSType], &attr);
 		sn->sn_VMSDIR=attr;
@@ -606,6 +717,10 @@ void CloseEditSiteWindow(struct SiteNode *sn)
     }
     FreeChooserLabels(objlist);
     objlist=NULL;
+    if (protolist) {
+	FreeChooserLabels(protolist);
+	protolist=NULL;
+    }
 }
 
 int LocPath_clicked(void)

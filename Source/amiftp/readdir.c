@@ -53,6 +53,9 @@ struct List *read_remote_dir()
     int          din = -1;
     int		vms_expect_dir;
 
+    if (CurrentProtocol == PROTO_SFTP)
+      return sftp_read_remote_dir();
+
   restart:
     old_unix = temp_non_unix;
     filelist=(struct List *)malloc(sizeof(struct List));

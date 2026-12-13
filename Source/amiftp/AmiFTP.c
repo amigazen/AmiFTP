@@ -13,44 +13,142 @@ struct ReqToolsBase *ReqToolsBase = NULL;
 
 ULONG lsecs,lmics;
 
-void parse_url(char *url, char *site, char *dir, char *userid, int *port)
+void parse_url(char *url, char *site, char *dir, char *userid,
+	       char *password, int *port, int *proto)
 {
-    char *ptr,*ptr1;
+    char *ptr;
+    char *at;
+    char *colon;
+    char *slash;
+    char *userend;
+    int scheme = PROTO_FTP;
+    ULONG n;
 
-    /* URL-type: [ftp://][userid@]site[:port]/path
-     * Also accepts input without protocol. */
+    if (site)
+	site[0] = '\0';
+    if (dir)
+	dir[0] = '\0';
+    if (userid)
+	userid[0] = '\0';
+    if (password)
+	password[0] = '\0';
+    if (port)
+	*port = 0;
+    if (proto)
+	*proto = PROTO_FTP;
+
+    if (!url || !site)
+	return;
+
     ptr = url;
     while (*ptr && isspace((unsigned char)*ptr))
 	ptr++;
-    if (strnicmp(ptr, "ftp://", 6) == 0)
-	ptr += 6;
 
-    if (strchr(ptr,'@')) {
-	strncpy(userid, ptr, strchr(ptr, '@')-ptr);
-	ptr=strchr(ptr,'@');
-	ptr++;
+    /* Schemes: ftp:// sftp:// ftps:// (ftps treated as FTP until TLS lands). */
+    if (strnicmp(ptr, "sftp://", 7) == 0) {
+	ptr += 7;
+	scheme = PROTO_SFTP;
     }
-    ptr1=site;
-    while (*ptr!=0 && *ptr!=':' && *ptr!='/') {
-	*ptr1=*ptr;
-	ptr++;
-	ptr1++;
+    else if (strnicmp(ptr, "ftps://", 7) == 0) {
+	ptr += 7;
+	scheme = PROTO_FTP;
     }
-    if (*ptr==':') {
-	ptr++;
-	*port=atol(ptr);
-	while (*ptr!=0 && isdigit(*ptr))
-	  ptr++;
+    else if (strnicmp(ptr, "ftp://", 6) == 0) {
+	ptr += 6;
+	scheme = PROTO_FTP;
     }
-    if (*ptr) {
+    else if (strnicmp(ptr, "sftp:", 5) == 0 && ptr[5] != '/') {
+	ptr += 5;
+	scheme = PROTO_SFTP;
+    }
+    else if (strnicmp(ptr, "ftp:", 4) == 0 && ptr[4] != '/') {
+	ptr += 4;
+	scheme = PROTO_FTP;
+    }
+
+    if (proto)
+	*proto = scheme;
+
+    /* Optional user[:password]@ before host. */
+    at = strchr(ptr, '@');
+    slash = strchr(ptr, '/');
+    if (at && (!slash || at < slash)) {
+	userend = at;
+	colon = ptr;
+	while (colon < userend && *colon != ':')
+	    colon++;
+	if (colon < userend && *colon == ':') {
+	    n = (ULONG)(colon - ptr);
+	    if (userid) {
+		if (n > 29)
+		    n = 29;
+		memcpy(userid, ptr, n);
+		userid[n] = '\0';
+	    }
+	    n = (ULONG)(userend - (colon + 1));
+	    if (password) {
+		if (n > 29)
+		    n = 29;
+		memcpy(password, colon + 1, n);
+		password[n] = '\0';
+	    }
+	}
+	else {
+	    n = (ULONG)(userend - ptr);
+	    if (userid) {
+		if (n > 29)
+		    n = 29;
+		memcpy(userid, ptr, n);
+		userid[n] = '\0';
+	    }
+	}
+	ptr = at + 1;
+    }
+
+    /* host[:port][/path] */
+    slash = strchr(ptr, '/');
+    colon = strchr(ptr, ':');
+    if (colon && slash && colon > slash)
+	colon = NULL;
+
+    if (colon) {
+	n = (ULONG)(colon - ptr);
+	if (n > 99)
+	    n = 99;
+	memcpy(site, ptr, n);
+	site[n] = '\0';
+	ptr = colon + 1;
+	if (port)
+	    *port = (int)atol(ptr);
+	while (*ptr && isdigit((unsigned char)*ptr))
+	    ptr++;
+    }
+    else if (slash) {
+	n = (ULONG)(slash - ptr);
+	if (n > 99)
+	    n = 99;
+	memcpy(site, ptr, n);
+	site[n] = '\0';
+	ptr = slash;
+    }
+    else {
+	strncpy(site, ptr, 99);
+	site[99] = '\0';
+	ptr += strlen(site);
+    }
+
+    if (*ptr == '/' && dir) {
 	ptr++;
-	if (*ptr)
-	  strcpy(dir, ptr);
+	if (*ptr) {
+	    strncpy(dir, ptr, 254);
+	    dir[254] = '\0';
+	}
     }
 
     if (DEBUG) {
-	DebugLog("parse_url: in='%s' -> user='%s' site='%s' port=%ld dir='%s'\n",
+	DebugLog("parse_url: in='%s' -> proto=%ld user='%s' site='%s' port=%ld dir='%s'\n",
 	       url ? url : "(null)",
+	       (long)scheme,
 	       userid ? userid : "",
 	       site ? site : "",
 	       port ? (long)*port : 0L,
@@ -92,13 +190,16 @@ void ftpWindow()
 	  char site[100];
 	  char dirpath[255];
 	  char userid[30];
+	  char passwd[30];
 	  int port = 0;
+	  int proto = PROTO_FTP;
 	  int host_match = 0;
 
 	  memset(site, 0, sizeof(site));
 	  memset(dirpath, 0, sizeof(dirpath));
 	  memset(userid, 0, sizeof(userid));
-	  parse_url(cliargs->site, site, dirpath, userid, &port);
+	  memset(passwd, 0, sizeof(passwd));
+	  parse_url(cliargs->site, site, dirpath, userid, passwd, &port, &proto);
 
 	  LockWindow(MainWin_Object);
 	  memset(&sn, 0, sizeof(sn));
@@ -127,6 +228,15 @@ void ftpWindow()
 		  sn_copy.sn_LoginName = userid;
 		  sn_copy.sn_Anonymous = 0;
 	      }
+	      if (passwd[0])
+		  sn_copy.sn_Password = passwd;
+	      sn_copy.sn_Protocol = (char)proto;
+	      if (proto == PROTO_SFTP) {
+		  sn_copy.sn_Proxy = 0;
+		  sn_copy.sn_ADT = 0;
+		  if (sn_copy.sn_Port == 0)
+		      sn_copy.sn_Port = 22;
+	      }
 	      UnlockWindow(MainWin_Object);
 	      ConnectSite(&sn_copy, 0);
 	  } else {
@@ -134,9 +244,18 @@ void ftpWindow()
 	      sn.sn_Node.ln_Name = site;
 	      sn.sn_RemoteDir = dirpath[0] ? dirpath : NULL;
 	      sn.sn_LoginName = userid[0] ? userid : NULL;
+	      sn.sn_Password = passwd[0] ? passwd : NULL;
 	      sn.sn_Anonymous = userid[0] ? 0 : 1;
-	      sn.sn_Proxy = MainPrefs.mp_DefaultProxy;
-	      sn.sn_Port = (port == 0) ? (int)ftp_port : port;
+	      sn.sn_Protocol = (char)proto;
+	      if (proto == PROTO_SFTP) {
+		  sn.sn_Proxy = 0;
+		  sn.sn_ADT = 0;
+		  sn.sn_Port = (port == 0) ? 22 : port;
+	      }
+	      else {
+		  sn.sn_Proxy = MainPrefs.mp_DefaultProxy;
+		  sn.sn_Port = (port == 0) ? (int)ftp_port : port;
+	      }
 	      UnlockWindow(MainWin_Object);
 	      ConnectSite(&sn, 0);
 	  }
@@ -698,22 +817,40 @@ int Site_clicked(void)
 
     {
 	struct SiteNode sn;
-	char site[100], dirpath[255], userid[30];
+	char site[100], dirpath[255], userid[30], passwd[30];
 	int port=0;
+	int proto=PROTO_FTP;
 
 	memset(site, 0, 100);
 	memset(dirpath, 0, 255);
 	memset(userid, 0, 30);
+	memset(passwd, 0, 30);
 	memset(&sn, 0, sizeof(sn));
 
-	parse_url(GetString(MG_List[MG_SiteName]), site, dirpath, userid, &port);
+	parse_url(GetString(MG_List[MG_SiteName]), site, dirpath, userid,
+		  passwd, &port, &proto);
+	if (!site[0])
+	  return 1;
+	if (proto == PROTO_SFTP && !AmiSshAvailable) {
+	    ShowErrorReq("SFTP requires amissh.library");
+	    return 1;
+	}
 	sn.sn_Node.ln_Name=(char *)site;
 	sn.sn_SiteAddress=(char *)site;
-	sn.sn_Port=port==0?ftp_port:port;
-	sn.sn_Proxy=MainPrefs.mp_DefaultProxy;
+	sn.sn_Protocol=(char)proto;
 	sn.sn_Anonymous=userid[0]?0:1;
 	sn.sn_LoginName=userid[0]?userid:NULL;
+	sn.sn_Password=passwd[0]?passwd:NULL;
 	sn.sn_RemoteDir=dirpath[0]?dirpath:NULL;
+	if (proto == PROTO_SFTP) {
+	    sn.sn_Proxy=0;
+	    sn.sn_ADT=0;
+	    sn.sn_Port=port==0?22:port;
+	}
+	else {
+	    sn.sn_Proxy=MainPrefs.mp_DefaultProxy;
+	    sn.sn_Port=port==0?ftp_port:port;
+	}
 
 	ConnectSite(&sn,0);
 	CurrentState.LastLVSite[0]=0;
@@ -764,13 +901,7 @@ void RemoteCDFailed(void)
 void __stdargs ShowErrorReq(char *str,...)
 {
     va_list ap;
-    static ULONG tags[]={
-	RTEZ_ReqTitle, NULL,
-	RT_Window, NULL,
-	RT_LockWindow, TRUE,
-	RT_ReqPos, REQPOS_CENTERWIN,
-	TAG_END
-    };
+    char body[320];
     extern BOOL SilentMode;
 
     if (!MainWindow)
@@ -779,36 +910,25 @@ void __stdargs ShowErrorReq(char *str,...)
     if (SilentMode)
       return;
 
-    tags[1]=(ULONG)GetAmiFTPString(Str_AmiFTPError);
-    tags[3]=(ULONG)MainWindow;
     va_start(ap, str);
-    rtEZRequestA(str, GetAmiFTPString(Str_OK), NULL, ap, (struct TagItem *)tags);
+    vsprintf(body, str, ap);
     va_end(ap);
+    body[sizeof(body) - 1] = '\0';
+    AmiReqButtons(GetAmiFTPString(Str_AmiFTPError), body,
+		  GetAmiFTPString(Str_OK));
     }
 
 char *GetPassword(char *user,char *passbuf)
 {
-    extern struct Window *ConnectWindow; /* Fix this: Bug in reqtools */
-    static ULONG tags[]={
-	RT_Window, NULL,
-	RT_LockWindow, TRUE,
-	RTGS_Invisible, TRUE,
-	RTGS_TextFmt, NULL,
-	RTGS_TextFmtArgs, NULL,
-	RTGS_Flags, GSREQF_CENTERTEXT,
-	RT_ReqPos, REQPOS_CENTERWIN,
-	TAG_END
-    };
+    char body[120];
 
-    tags[1]=(ULONG)ConnectWindow;
-    tags[7]=(ULONG)GetAmiFTPString(Str_PasswordEntry);
-    tags[9]=(ULONG)&user;
-
-    if (rtGetStringA(passbuf, 24, GetAmiFTPString(Str_PasswordRequest), NULL,
-		     (struct TagItem *)tags))
-      return passbuf;
-    else
-      return NULL;
+    if (!passbuf)
+	return NULL;
+    sprintf(body, GetAmiFTPString(Str_PasswordEntry), user ? user : "");
+    if (AmiReqString(GetAmiFTPString(Str_PasswordRequest), body,
+		     "_Ok|_Cancel", passbuf, 25, TRUE, FALSE))
+	return passbuf;
+    return NULL;
     }
 
 extern char *infotext;

@@ -40,6 +40,16 @@ int doconnect(struct SiteNode *sn)
 	       (long)sn->sn_Proxy);
     }
 
+    if (sn->sn_Protocol == PROTO_SFTP) {
+	if (!AmiSshAvailable) {
+	    PrintConnectStatus("amissh.library not available");
+	    return CONN_ERROR;
+	}
+	/* SFTP ignores FTP proxies; default port 22 when unset. */
+	return sftp_openhost(ftphost, login, password,
+			     (short)((port == 0) ? 22 : port));
+    }
+
     return openhost(ftphost, login, password, account, port, sn->sn_Proxy);
     }
 
@@ -75,6 +85,7 @@ int openhost(char *ftphost, char *login, char *password,
     if (DEBUG)
 	DebugLog("openhost: ftp_login OK, change_remote_dir\n");
     connected = 1;
+    CurrentProtocol = PROTO_FTP;
     which_up_cmd = -1;
 
     /*

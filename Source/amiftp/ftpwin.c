@@ -11,50 +11,9 @@ extern struct CLIArguments *cliargs;
 
 ULONG lsecs,lmics;
 
-void parse_url(char *url, char *site, char *dir, char *userid, int *port)
-{
-    char *ptr,*ptr1;
-
-    /* URL-type: [ftp://][userid@]site[:port]/path
-     * Also accepts input without protocol. */
-    ptr = url;
-    while (*ptr && isspace((unsigned char)*ptr))
-	ptr++;
-    if (strnicmp(ptr, "ftp://", 6) == 0)
-	ptr += 6;
-
-    if (strchr(ptr,'@')) {
-	strncpy(userid,ptr,strchr(ptr,'@')-ptr);
-	ptr=strchr(ptr,'@');
-	ptr++;
-    }
-    ptr1=site;
-    while (*ptr!=0 && *ptr!=':' && *ptr!='/') {
-	*ptr1=*ptr;
-	ptr++;
-	ptr1++;
-    }
-    if (*ptr==':') {
-	ptr++;
-	*port=atol(ptr);
-	while (*ptr!=0 && isdigit(*ptr))
-	  ptr++;
-    }
-    if (*ptr) {
-	ptr++;
-	if (*ptr)
-	  strcpy(dir,ptr);
-    }
-
-    if (DEBUG) {
-	DebugLog("parse_url: in='%s' -> user='%s' site='%s' port=%ld dir='%s'\n",
-	       url ? url : "(null)",
-	       userid ? userid : "",
-	       site ? site : "",
-	       port ? (long)*port : 0L,
-	       dir ? dir : "");
-    }
-}
+/* Keep in sync with AmiFTP.c — SMakefile builds AmiFTP.c. */
+void parse_url(char *url, char *site, char *dir, char *userid,
+	       char *password, int *port, int *proto);
 
 void ftpWindow()
 {
@@ -88,13 +47,16 @@ void ftpWindow()
 	  char site[100];
 	  char dirpath[255];
 	  char userid[30];
+	  char passwd[30];
 	  int port = 0;
+	  int proto = PROTO_FTP;
 	  int host_match = 0;
 
 	  memset(site, 0, sizeof(site));
 	  memset(dirpath, 0, sizeof(dirpath));
 	  memset(userid, 0, sizeof(userid));
-	  parse_url(cliargs->site, site, dirpath, userid, &port);
+	  memset(passwd, 0, sizeof(passwd));
+	  parse_url(cliargs->site, site, dirpath, userid, passwd, &port, &proto);
 
 	  LockWindow(MainWin_Object);
 	  memset(&sn, 0, sizeof(sn));
@@ -123,6 +85,15 @@ void ftpWindow()
 		  sn_copy.sn_LoginName = userid;
 		  sn_copy.sn_Anonymous = 0;
 	      }
+	      if (passwd[0])
+		  sn_copy.sn_Password = passwd;
+	      sn_copy.sn_Protocol = (char)proto;
+	      if (proto == PROTO_SFTP) {
+		  sn_copy.sn_Proxy = 0;
+		  sn_copy.sn_ADT = 0;
+		  if (sn_copy.sn_Port == 0)
+		      sn_copy.sn_Port = 22;
+	      }
 	      UnlockWindow(MainWin_Object);
 	      ConnectSite(&sn_copy, 0);
 	  } else {
@@ -130,9 +101,18 @@ void ftpWindow()
 	      sn.sn_Node.ln_Name = site;
 	      sn.sn_RemoteDir = dirpath[0] ? dirpath : NULL;
 	      sn.sn_LoginName = userid[0] ? userid : NULL;
+	      sn.sn_Password = passwd[0] ? passwd : NULL;
 	      sn.sn_Anonymous = userid[0] ? 0 : 1;
-	      sn.sn_Proxy = MainPrefs.mp_DefaultProxy;
-	      sn.sn_Port = (port == 0) ? (int)ftp_port : port;
+	      sn.sn_Protocol = (char)proto;
+	      if (proto == PROTO_SFTP) {
+		  sn.sn_Proxy = 0;
+		  sn.sn_ADT = 0;
+		  sn.sn_Port = (port == 0) ? 22 : port;
+	      }
+	      else {
+		  sn.sn_Proxy = MainPrefs.mp_DefaultProxy;
+		  sn.sn_Port = (port == 0) ? (int)ftp_port : port;
+	      }
 	      UnlockWindow(MainWin_Object);
 	      ConnectSite(&sn, 0);
 	  }
@@ -692,22 +672,40 @@ int Site_clicked(void)
 
     {
 	struct SiteNode sn;
-	char site[100], dirpath[255], userid[30];
+	char site[100], dirpath[255], userid[30], passwd[30];
 	int port=0;
+	int proto=PROTO_FTP;
 
 	memset(site, 0, 100);
 	memset(dirpath, 0, 255);
 	memset(userid, 0, 30);
+	memset(passwd, 0, 30);
 	memset(&sn, 0, sizeof(sn));
 
-	parse_url(GetString(MG_List[MG_SiteName]), site, dirpath, userid, &port);
+	parse_url(GetString(MG_List[MG_SiteName]), site, dirpath, userid,
+		  passwd, &port, &proto);
+	if (!site[0])
+	  return 1;
+	if (proto == PROTO_SFTP && !AmiSshAvailable) {
+	    ShowErrorReq("SFTP requires amissh.library");
+	    return 1;
+	}
 	sn.sn_Node.ln_Name=(char *)site;
 	sn.sn_SiteAddress=(char *)site;
-	sn.sn_Port=port==0?ftp_port:port;
-	sn.sn_Proxy=MainPrefs.mp_DefaultProxy;
+	sn.sn_Protocol=(char)proto;
 	sn.sn_Anonymous=userid[0]?0:1;
 	sn.sn_LoginName=userid[0]?userid:NULL;
+	sn.sn_Password=passwd[0]?passwd:NULL;
 	sn.sn_RemoteDir=dirpath[0]?dirpath:NULL;
+	if (proto == PROTO_SFTP) {
+	    sn.sn_Proxy=0;
+	    sn.sn_ADT=0;
+	    sn.sn_Port=port==0?22:port;
+	}
+	else {
+	    sn.sn_Proxy=MainPrefs.mp_DefaultProxy;
+	    sn.sn_Port=port==0?ftp_port:port;
+	}
 
 	ConnectSite(&sn,0);
 	CurrentState.LastLVSite[0]=0;

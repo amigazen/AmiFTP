@@ -4,6 +4,7 @@
 
 #include "AmiFTP.h"
 #include "gui.h"
+#include <utility/date.h>
 
 BPTR LogWindow=0;
 
@@ -46,7 +47,11 @@ void DebugLog(const char *fmt, ...)
 {
     va_list ap;
     char buf[256];
+    char line[320];
     int len;
+    struct DateStamp ds;
+    struct ClockData cd;
+    ULONG sec;
 
     if (!DEBUG || !fmt)
 	return;
@@ -61,20 +66,34 @@ void DebugLog(const char *fmt, ...)
     }
     buf[sizeof(buf) - 1] = '\0';
 
-    /* Strip any trailing newline characters to keep syslog-style one-line records. */
     while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r')) {
 	buf[len - 1] = '\0';
 	len--;
     }
 
-    /* Always write to stdout when DEBUG is enabled, syslog-style one line. */
-    printf("AmiFTP: %s\n", buf);
+    /* RFC 3339-like local timestamp, syslog severity, logger name. */
+    DateStamp(&ds);
+    sec = (ULONG)ds.ds_Days * 86400UL
+	+ (ULONG)ds.ds_Minute * 60UL
+	+ (ULONG)ds.ds_Tick / 50UL;
+    Amiga2Date(sec, &cd);
+    sprintf(line, "%04d-%02d-%02d %02d:%02d:%02d DEBUG amiftp: %s",
+	    (int)cd.year, (int)cd.month, (int)cd.mday,
+	    (int)cd.hour, (int)cd.min, (int)cd.sec, buf);
+
+    printf("%s\n", line);
     fflush(stdout);
 
-    if (!LogWindow)
-	OpenLogWindow();
-    if (LogWindow)
-	LogMessage(buf, 0);
+    if (LaunchFromShell) {
+	if (LogWindow)
+	  LogMessage(line, 0);
+    }
+    else {
+	if (!LogWindow)
+	  OpenLogWindow();
+	if (LogWindow)
+	  LogMessage(line, 0);
+    }
 }
 
 #define SGETC_BUFSIZ 256
@@ -213,9 +232,14 @@ void quit_ftp(void)
 {
     connected = 0;
 
-    if (!timedout && cout)
-      (void) command("QUIT");
-    close_files();
+    if (CurrentProtocol == PROTO_SFTP) {
+	sftp_quit_session();
+    }
+    else {
+	if (!timedout && cout)
+	  (void) command("QUIT");
+	close_files();
+    }
     data = -1;
     ReleaseAllFileLists();
     InitCache();
@@ -228,6 +252,7 @@ void quit_ftp(void)
     }
     response_line[0]='\0';
     non_unix=0;
+    CurrentProtocol = PROTO_FTP;
 }
 
 void close_files(void)
@@ -240,6 +265,9 @@ void close_files(void)
 
 int ping_server(void)
 {
+    /* SFTP has no NOOP; session liveness is checked on the next op. */
+    if (CurrentProtocol == PROTO_SFTP)
+	return 0;
     (void) command("NOOP");
     if (code == 421) {
 	timedout++;

@@ -32,7 +32,7 @@ Object *MainWindowLayout;
 struct Gadget *MG_List[NumGadgets_main];
 extern struct MsgPort *AppPort; /* Move to .h */
 
-static UBYTE sitenamebuffer[100], remotedirbuffer[100], localdirbuffer[100];
+static UBYTE sitenamebuffer[256], remotedirbuffer[100], localdirbuffer[100];
 static const char col_title_blank[] = "";
 
 struct ColumnInfo columninfo[]={
@@ -549,7 +549,7 @@ struct Window *OpenFTPWindow(const BOOL StartIconified)
 	                   GA_ID,MG_SiteName,
 	                   GA_RelVerify, TRUE,
                            STRINGA_Buffer,sitenamebuffer,
-	                   STRINGA_MaxChars, 99,
+	                   STRINGA_MaxChars, 255,
                          StringEnd,Label(GetAmiFTPString(MW_SiteName)),
                        EndGroup,CHILD_WeightedHeight,0,
 
@@ -1157,26 +1157,33 @@ void UpdateWindowTitle()
 
     /* Window title: full URL when connected, "AmiFTP" when not. */
     if (connected && CurrentState.CurrentSite[0]) {
-	if (CurrentState.Port && CurrentState.Port != 21) {
+	const char *scheme;
+	int defport;
+
+	scheme = (CurrentProtocol == PROTO_SFTP) ? "sftp" : "ftp";
+	defport = (CurrentProtocol == PROTO_SFTP) ? 22 : 21;
+	if (CurrentState.Port && CurrentState.Port != defport) {
 	    if (CurrentState.CurrentRemoteDir[0] == '/') {
-		sprintf(wintitlebuf, "ftp://%s:%d%s",
-			CurrentState.CurrentSite, CurrentState.Port,
+		sprintf(wintitlebuf, "%s://%s:%d%s",
+			scheme, CurrentState.CurrentSite, CurrentState.Port,
 			CurrentState.CurrentRemoteDir);
 	    }
 	    else {
-		sprintf(wintitlebuf, "ftp://%s:%d/%s",
-			CurrentState.CurrentSite, CurrentState.Port,
+		sprintf(wintitlebuf, "%s://%s:%d/%s",
+			scheme, CurrentState.CurrentSite, CurrentState.Port,
 			CurrentState.CurrentRemoteDir);
 	    }
 	}
 	else {
 	    if (CurrentState.CurrentRemoteDir[0] == '/') {
-		sprintf(wintitlebuf, "ftp://%s%s",
-			CurrentState.CurrentSite, CurrentState.CurrentRemoteDir);
+		sprintf(wintitlebuf, "%s://%s%s",
+			scheme, CurrentState.CurrentSite,
+			CurrentState.CurrentRemoteDir);
 	    }
 	    else {
-		sprintf(wintitlebuf, "ftp://%s/%s",
-			CurrentState.CurrentSite, CurrentState.CurrentRemoteDir);
+		sprintf(wintitlebuf, "%s://%s/%s",
+			scheme, CurrentState.CurrentSite,
+			CurrentState.CurrentRemoteDir);
 	    }
 	}
 	windowtitle = wintitlebuf;

@@ -35,7 +35,8 @@ struct SitePrefsObject {
     int   spo_ShowChildren:1;
     int   spo_BarLabel:1;
     int   spo_ADT:1;
-    int   spo_unused:5;
+    int   spo_Protocol:2; /* 0=FTP, 1=SFTP */
+    int   spo_unused:3;
     ULONG spo_lunused[4];
 };
 
@@ -279,6 +280,9 @@ static struct Node *ReadSiteNode(UBYTE *buf)
 	    sn->sn_ShowChildren=spo->spo_ShowChildren;
 	    sn->sn_BarLabel=spo->spo_BarLabel;
 	    sn->sn_ADT=spo->spo_ADT;
+	    sn->sn_Protocol=(char)spo->spo_Protocol;
+	    if (sn->sn_Protocol != PROTO_SFTP)
+	      sn->sn_Protocol = PROTO_FTP;
 
 	    if (spo->spo_Anonymous)
 	      sn->sn_Anonymous=1;
@@ -338,6 +342,7 @@ static BOOL WriteSiteNode(struct IFFHandle *iff, UBYTE *buf, struct Node *node)
     spo->spo_ShowChildren=sn->sn_ShowChildren;
     spo->spo_BarLabel=sn->sn_BarLabel;
     spo->spo_ADT=sn->sn_ADT;
+    spo->spo_Protocol=(sn->sn_Protocol == PROTO_SFTP) ? PROTO_SFTP : PROTO_FTP;
 
     sbits=ptr-buf;
 
@@ -358,6 +363,9 @@ void FreeSiteNode(struct SiteNode *sn)
     if (!sn)
       return;
 
+    /* Address may alias ln_Name on transient connect structs; sitelist owns both. */
+    if (sn->sn_SiteAddress && sn->sn_SiteAddress != sn->sn_Node.ln_Name)
+      free(sn->sn_SiteAddress);
     if (sn->sn_Node.ln_Name)
       free(sn->sn_Node.ln_Name);
     if (sn->sn_RemoteDir)
@@ -368,6 +376,8 @@ void FreeSiteNode(struct SiteNode *sn)
       free(sn->sn_DirString);
     if (sn->sn_LoginName)
       free(sn->sn_LoginName);
+    if (sn->sn_Password)
+      free(sn->sn_Password);
 
     FreeMem(sn,sizeof(struct SiteNode));
 }

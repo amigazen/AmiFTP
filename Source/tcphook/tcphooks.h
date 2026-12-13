@@ -1,3 +1,6 @@
+#ifndef AMIFTP_TCPHOOKS_H
+#define AMIFTP_TCPHOOKS_H
+
 #include <string.h>
 
 #define TCPFIONBIO 1
@@ -53,3 +56,5 @@ int OpenTCP(BOOL UseAS225);
 /** Return reason string when OpenTCP() failed; empty string if never failed or last open succeeded. */
 const char *OpenTCPFailureReason(void);
 void CloseTCP(void);
+
+#endif /* AMIFTP_TCPHOOKS_H */

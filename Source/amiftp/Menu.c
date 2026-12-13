@@ -470,25 +470,16 @@ static int menu_Delete(struct MenuItem *menuitem)
     struct Node *node,*nnode;
     int t=0;
     int sel=0;
-    static ULONG tags[]={
-	RTEZ_ReqTitle, NULL,
-	RT_Window, NULL,
-	RT_LockWindow, TRUE,
-	RT_ReqPos, REQPOS_CENTERWIN,
-	TAG_END};
-
-    tags[1]=(ULONG)GetAmiFTPString(Str_AmiFTPRequest);
-    tags[3]=(ULONG)MainWindow;
 
     if (FileList) {
 	LockWindow(MainWin_Object);
 	if (DEBUG)
-	    DebugLog("requester: Menu Delete rtEZRequest opening\n");
-	if (!rtEZRequest(GetAmiFTPString(MW_DeleteRequest),
-			 GetAmiFTPString(MW_DeleteCancel), NULL,
-			 (struct TagItem *)tags)) {
+	    DebugLog("requester: Menu Delete AmiReqButtons opening\n");
+	if (!AmiReqButtons(GetAmiFTPString(Str_AmiFTPRequest),
+			   GetAmiFTPString(MW_DeleteRequest),
+			   GetAmiFTPString(MW_DeleteCancel))) {
 	    if (DEBUG)
-		DebugLog("requester: Menu Delete rtEZRequest cancelled\n");
+		DebugLog("requester: Menu Delete AmiReqButtons cancelled\n");
 	    UnlockWindow(MainWin_Object);
 	    return 1;
 	}
@@ -548,9 +539,15 @@ static int menu_CreateDir(struct MenuItem *menuitem)
 	char comm[270];
 	if (DEBUG)
 	    DebugLog("requester: Menu CreateDir rtGetStringA returned OK\n");
-	sprintf(comm, "MKD %s", dirname);
-	if (command(comm)==ERROR) {
-	    ShowErrorReq("Couldn't create directory");
+	if (CurrentProtocol == PROTO_SFTP) {
+	    if (!sftp_make_dir(dirname))
+	      ShowErrorReq("Couldn't create directory");
+	}
+	else {
+	    sprintf(comm, "MKD %s", dirname);
+	    if (command(comm)==ERROR) {
+		ShowErrorReq("Couldn't create directory");
+	    }
 	}
     }
 
@@ -571,6 +568,11 @@ static int menu_RawCommand(struct MenuItem *menuitem)
 
     if (!connected)
       return 1;
+
+    if (CurrentProtocol == PROTO_SFTP) {
+	ShowErrorReq("Raw FTP commands are not available over SFTP.");
+	return 1;
+    }
 
     memset(comm, 0, sizeof(comm));
 
@@ -624,14 +626,20 @@ static int menu_Rename(struct MenuItem *menuitem)
 			     (struct TagItem *)tags)) {
 		if (DEBUG)
 		    DebugLog("requester: Menu Move rtGetStringA returned OK\n");
-		sprintf(comm, "RNFR %s", filename);
-		if (command(comm) == ERROR) {
-		    ShowErrorReq("Couldn't rename file.");
+		if (CurrentProtocol == PROTO_SFTP) {
+		    if (!sftp_rename_path(filename, newname))
+		      ShowErrorReq("Couldn't rename file.");
 		}
 		else {
-		    sprintf(comm, "RNTO %s", newname);
+		    sprintf(comm, "RNFR %s", filename);
 		    if (command(comm) == ERROR) {
 			ShowErrorReq("Couldn't rename file.");
+		    }
+		    else {
+			sprintf(comm, "RNTO %s", newname);
+			if (command(comm) == ERROR) {
+			    ShowErrorReq("Couldn't rename file.");
+			}
 		    }
 		}
 	    }
@@ -833,6 +841,7 @@ static int menu_LogWindow(struct MenuItem *menuitem)
 static int menu_AddToSitelist(struct MenuItem *menuitem)
 {
     struct SiteNode *sn;
+    int defport;
 
     if (!TCPStack)
       return 1;
@@ -841,31 +850,65 @@ static int menu_AddToSitelist(struct MenuItem *menuitem)
       return 1;
 
     sn=AllocMem(sizeof(struct SiteNode), MEMF_CLEAR);
-    if (sn) {
-	sn->sn_Node.ln_Name=strdup(CurrentState.CurrentSite);
-	if (!sn->sn_Node.ln_Name) {
-	    FreeMem(sn,sizeof(struct SiteNode));
-	    return 1;
-	}
-	sn->sn_SiteAddress=strdup(CurrentState.CurrentSite);
-	if (!sn->sn_Node.ln_Name) {
-	    free(sn->sn_Node.ln_Name);
-	    FreeMem(sn, sizeof(struct SiteNode));
-	    return 1;
-	}
+    if (!sn)
+      return 1;
+
+    sn->sn_Node.ln_Name=strdup(CurrentState.CurrentSite);
+    sn->sn_SiteAddress=strdup(CurrentState.CurrentSite);
+    if (!sn->sn_Node.ln_Name || !sn->sn_SiteAddress) {
+	FreeSiteNode(sn);
+	return 1;
+    }
+
+    if (CurrentState.CurrentRemoteDir[0]) {
 	sn->sn_RemoteDir=strdup(CurrentState.CurrentRemoteDir);
 	if (!sn->sn_RemoteDir) {
-	    free(sn->sn_Node.ln_Name);
-	    free(sn->sn_SiteAddress);
-	    FreeMem(sn, sizeof(struct SiteNode));
+	    FreeSiteNode(sn);
 	    return 1;
 	}
-	sn->sn_Port=21;
-	sn->sn_Proxy=MainPrefs.mp_DefaultProxy;
-	sn->sn_Anonymous=1;
-	AddLBNTail(&SiteList, sn);
-	ConfigChanged=TRUE;
     }
+    if (CurrentState.CurrentDLDir[0]) {
+	sn->sn_LocalDir=strdup(CurrentState.CurrentDLDir);
+	if (!sn->sn_LocalDir) {
+	    FreeSiteNode(sn);
+	    return 1;
+	}
+    }
+
+    /* Match the live session (CLI/site-bar URL parse, prefs connect, etc.). */
+    sn->sn_Protocol = (char)CurrentProtocol;
+    if (CurrentProtocol == PROTO_SFTP) {
+	defport = 22;
+	sn->sn_Proxy = 0;
+	sn->sn_ADT = 0;
+    }
+    else {
+	defport = 21;
+	sn->sn_Proxy = CurrentState.Proxy;
+	sn->sn_ADT = CurrentState.ADTMode ? 1 : 0;
+    }
+    sn->sn_Port = CurrentState.Port ? CurrentState.Port : defport;
+
+    if (CurrentState.LoginName[0]) {
+	sn->sn_Anonymous = 0;
+	sn->sn_LoginName = strdup(CurrentState.LoginName);
+	if (!sn->sn_LoginName) {
+	    FreeSiteNode(sn);
+	    return 1;
+	}
+	if (CurrentState.Password[0]) {
+	    sn->sn_Password = strdup(CurrentState.Password);
+	    if (!sn->sn_Password) {
+		FreeSiteNode(sn);
+		return 1;
+	    }
+	}
+    }
+    else
+	sn->sn_Anonymous = 1;
+
+    AddLBNTail(&SiteList, sn);
+    ConfigChanged=TRUE;
     return 1;
 }
 

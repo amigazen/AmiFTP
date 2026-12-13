@@ -26,11 +26,14 @@ char *PROGDIRPREFS="PROGDIR:AmiFTP.prefs";
 char *ENVPREFS="ENVARC:AmiFTP.prefs";
 
 BOOL DEBUG=FALSE;
+BOOL LaunchFromShell=FALSE;
 BOOL TCPStack=FALSE;
 
 struct MsgPort *AppPort;
 
 struct CLIArguments *cliargs=NULL;
+static struct CLIArguments wb_cliargs;
+static char wb_site[256];
 extern STRPTR context[];
 int CXBRK(void);
 void chkabort(void){return;}
@@ -129,6 +132,8 @@ int main(int argc, char **argv)
     MainPrefs.mp_OpenOnDefaultScreen=TRUE;
     MainPrefs.mp_UseDefaultFonts=TRUE;
 
+    LaunchFromShell = (argc != 0) ? TRUE : FALSE;
+
     if (!argc) {
 	WB2CLI(_WBenchMsg, __stack, DOSBase);
 	GetToolTypes(_WBenchMsg);
@@ -169,6 +174,13 @@ int main(int argc, char **argv)
     ME->pr_WindowPtr=-1;
     TCPStack=OpenTCP(UseAS225);
     if (DEBUG) DebugLog("OpenTCP: %s%s%s\n", TCPStack ? "ok" : "failed", TCPStack ? "" : " ", TCPStack ? "" : OpenTCPFailureReason());
+    /* Optional SFTP via amissh.library; site Protocol chooser enables when present. */
+    if (TCPStack && OpenAmiSsh()) {
+	if (DEBUG) DebugLog("OpenAmiSsh: amissh.library ok\n");
+    }
+    else if (DEBUG) {
+	DebugLog("OpenAmiSsh: amissh.library not available (FTP only)\n");
+    }
 /*    if (!(TCPStack=OpenTCP(UseAS225))) {
 	ME->pr_WindowPtr=oldwptr;
 	PrintError("Can't open any TCP/IP-stack\n");
@@ -303,6 +315,16 @@ int main(int argc, char **argv)
 	ConfigChanged=TRUE;
     }
 
+    if (!MainPrefs.mp_LocalDir)
+      MainPrefs.mp_LocalDir=strdup("RAM:");
+    else if (!stricmp(MainPrefs.mp_LocalDir, "RAM:") &&
+	     strcmp(MainPrefs.mp_LocalDir, "RAM:")) {
+	/* Prefer canonical device name spelling. */
+	free(MainPrefs.mp_LocalDir);
+	MainPrefs.mp_LocalDir=strdup("RAM:");
+	ConfigChanged=TRUE;
+    }
+
     if (cliargs->pubscreen) {
 	char *a=strdup(cliargs->pubscreen);
 	MainPrefs.mp_PubScreen=a;
@@ -348,6 +370,7 @@ void MyOpenLibs()
 	CleanUp();
 	exit(10);
     }
+    OpenReqClass();
 
     LocaleBase=OpenLibrary("locale.library", 38L);
 
@@ -488,6 +511,7 @@ void CleanUp()
 
     FreeSiteList(&SiteList);
 
+    CloseAmiSsh();
     CloseTCP();
 
     if (defaultanonymouspw && defaultanonymouspw != MainPrefs.mp_AnonymousPW) {
@@ -554,6 +578,8 @@ void CleanUp()
     if (WorkbenchBase)
       CloseLibrary((struct Library *)WorkbenchBase);
 
+    CloseReqClass();
+
     if (IntuitionBase)
       CloseLibrary((struct Library *)IntuitionBase);
 
@@ -591,11 +617,13 @@ void PrintSiteList()
 				LBNA_UserData, &sn,
 				TAG_DONE);
 	if (sn) {
-	    Printf("Site: %s\n", sn->sn_Node.ln_Name);
-	    Printf("RemoteDir: %s\n", sn->sn_RemoteDir?sn->sn_RemoteDir:"");
-	    Printf("LocalDir: %s\n", sn->sn_LocalDir?sn->sn_LocalDir:"");
-	    Printf("Loginname: %s\n", sn->sn_LoginName?sn->sn_LoginName:"");
-	    Printf("DirString: %s\n", sn->sn_DirString?sn->sn_DirString:"");
+	    DebugLog("Site: %s\n", sn->sn_Node.ln_Name ? sn->sn_Node.ln_Name : "");
+	    DebugLog("  RemoteDir: %s\n", sn->sn_RemoteDir ? sn->sn_RemoteDir : "");
+	    DebugLog("  LocalDir: %s\n", sn->sn_LocalDir ? sn->sn_LocalDir : "");
+	    DebugLog("  Loginname: %s\n",
+		     sn->sn_LoginName ? sn->sn_LoginName : "");
+	    DebugLog("  DirString: %s\n",
+		     sn->sn_DirString ? sn->sn_DirString : "");
 	}
     }
 }
@@ -620,6 +648,14 @@ void GetToolTypes(struct WBStartup *msg)
 	    }
 	    if (key=FindToolType(infoobj->do_ToolTypes, "SETTINGS")) {
 		ConfigName=strdup(key);
+	    }
+	    /* Same URL forms as CLI SITE / site bar (parse_url in ftpWindow). */
+	    if (key=FindToolType(infoobj->do_ToolTypes, "SITE")) {
+		strncpy(wb_site, key, sizeof(wb_site) - 1);
+		wb_site[sizeof(wb_site) - 1] = '\0';
+		memset(&wb_cliargs, 0, sizeof(wb_cliargs));
+		wb_cliargs.site = wb_site;
+		cliargs = &wb_cliargs;
 	    }
 	    /* AS225 tooltype removed; if (key=FindToolType(..., "AS225")) UseAS225=TRUE; */
 	    FreeDiskObject(infoobj);

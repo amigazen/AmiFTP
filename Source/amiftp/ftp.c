@@ -1466,6 +1466,10 @@ void settype(const int type)
     register struct types *p;
     int comret;
 
+    /* SFTP transfers are opaque byte streams; no FTP TYPE. */
+    if (CurrentProtocol == PROTO_SFTP)
+	return;
+
     if (type > (sizeof (types)/sizeof (types[0]))) {
 //	fprintf(stderr, "%d: unknown mode\n", type);
 	code = -1;

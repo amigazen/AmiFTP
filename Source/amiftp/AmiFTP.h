@@ -135,6 +135,7 @@ extern struct Library *SocketBase;
 
 #include "dirlist_struct.h"
 #include "AmiFTP_Cat.h"
+#include "sftpsite.h"
 
 #define USE_PROTOTYPES 1
 
@@ -234,6 +235,7 @@ struct SiteNode {
     char        sn_ShowChildren;
     char        sn_BarLabel;
     char        sn_ADT;
+    char        sn_Protocol; /* PROTO_FTP or PROTO_SFTP (see sftpsite.h) */
     char       *sn_RemoteDir;
     char       *sn_LocalDir;
     char       *sn_DirString;
@@ -242,7 +244,9 @@ struct SiteNode {
     char       *sn_Password;
 };
 
-/* AS225/S option removed from CLI; only bsdsocket.library is used. */
+/* AS225/S option removed from CLI; only bsdsocket.library is used.
+ * SITE may be a bare host or an ftp:// / sftp:// / ftps:// URL (same parse_url
+ * as the site bar). Example: AmiFTP sftp://user@host:22/path */
 #define TEMPLATE "SITE,PUBSCREEN/K,FONT/K,FILEFONT/K,DEBUG/S,ICONIFIED/S,PORTNAME/K,SETTINGS/K"
 enum {OPT_SITE=0,OPT_SCREEN,OPT_FONT,OPT_FILEFONT,OPT_DEBUG,
 	OPT_ICONIFIED,OPT_PORTNAME,OPT_CONFIG,OPT_COUNT};
@@ -357,6 +361,8 @@ extern int      cin,cout;
 extern int      ftp_port;
 
 extern BOOL    DEBUG;
+/* TRUE when started from a Shell/CLI (ReadArgs); FALSE from Workbench icon. */
+extern BOOL    LaunchFromShell;
 extern BOOL    TCPStack;
 
 #define	MAXLINE 1024
@@ -441,6 +447,11 @@ int empty(fd_set *mask, const int sec);
 void lostpeer(void);
 char *next_remote_line(const int sin);
 char *parse_hostname(const char *host,int *port);
+/* Parse [scheme://][user[:pass]@]host[:port][/path].
+ * site/dir/userid/password buffers must be provided and sized by caller;
+ * password and proto may be NULL if unused. proto is PROTO_FTP or PROTO_SFTP. */
+void parse_url(char *url, char *site, char *dir, char *userid,
+	       char *password, int *port, int *proto);
 void settype(const int type);
 void close_remote_ls(const int sin);
 int open_remote_ls(const int nlst);
@@ -515,6 +526,11 @@ int Dir_clicked(void);
 void RemoteCDFailed(void);
 void __stdargs ShowErrorReq(char *str,...);
 char *GetPassword(char *user,char *passbuf);
+void OpenReqClass(void);
+void CloseReqClass(void);
+LONG AmiReqButtons(const char *title, const char *body, const char *gadgets);
+BOOL AmiReqString(const char *title, const char *body, const char *gadgets,
+		  char *buffer, ULONG buflen, BOOL invisible, BOOL allowempty);
 int About(void);
 int SavePrefs(void);
 int SavePrefsAs(void);

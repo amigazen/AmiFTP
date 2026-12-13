@@ -17,6 +17,9 @@ int change_remote_dir(char *s, int force)
     int	pwdfailed = 0;
     char	*quote;
 
+    if (CurrentProtocol == PROTO_SFTP)
+      return sftp_change_remote_dir(s, force);
+
     if (ping_server())
       goto out;
 
@@ -146,6 +149,17 @@ int up_one_level(void)
 
 int delete_remote(char *name, const char *delcmd)
 {
+    int isdir;
+
+    if (CurrentProtocol == PROTO_SFTP) {
+	isdir = (delcmd && (!strcmp(delcmd, "RM") || !strcmp(delcmd, "RMD")
+			    || !strcmp(delcmd, "XRMD"))) ? 1 : 0;
+	if (!sftp_delete_path(name, isdir)) {
+	    ShowErrorReq("Delete failed.\n");
+	    return 0;
+	}
+	return 1;
+    }
     sprintf(scratch,"%s %s",delcmd,name);
     if (command(scratch)==ERROR) {
 	ShowErrorReq("Delete failed.\n");
